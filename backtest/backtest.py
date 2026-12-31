@@ -12,9 +12,12 @@
 # (3m ~100 candle, 15m ~193, 1d ~500), isliye ye backtest chhota
 # hai. Spread/slippage isme nahi gina gaya. 5 saal wala bada
 # backtest Dukascopy data se alag chalta hai.
+import supertrend
 from core.config import IST, TIMEFRAMES
 from core.timeutil import close_time
 from strategies.common import dir_word, pnl_points
+from strategies.session_strategy import session_trades
+from strategies.vwap_strategy import vwap_trades
 
 
 def _trade_json(t):
@@ -37,7 +40,35 @@ def _group_of(strategy):
     return "VWAP"
 
 
-def build_backtest(all_trades, tfs):
+def _trades_from_history(chart_tfs, bars1m):
+    """Jama history wali band candles par wahi live niyam chalao.
+
+    Dashboard chalte rehne par history judti jati hai (chart wali
+    jama history), isliye backtest ka data samay ke saath badhta
+    hai - hosted dashboard par bhi yahi hota hai. Indicators,
+    positions aur alerts taaza data par hi rehte hain, unpar iska
+    asar nahi.
+    """
+    trades = []
+    for label, iv, factor, mins in TIMEFRAMES:
+        if label not in chart_tfs:
+            continue
+        bars = chart_tfs[label]["closed"]
+        for setting in supertrend.ALL:
+            t, _o = setting.trades(label, bars)
+            trades += t
+    for label in ("3m", "5m", "15m"):
+        if label in chart_tfs:
+            t, _o = session_trades(label, chart_tfs[label]["closed"], bars1m)
+            trades += t
+    for label in ("3m", "5m", "15m", "30m", "45m"):
+        if label in chart_tfs:
+            t, _o = vwap_trades(label, chart_tfs[label]["closed"], bars1m)
+            trades += t
+    return trades
+
+
+def build_backtest(chart_tfs, tfs, bars1m=None):
     """Closed trades ko 'strategy|timeframe' combos mein baanto.
 
     'ALL|<tf>' mein us timeframe ki saari strategy ek saath aati hain
@@ -46,7 +77,7 @@ def build_backtest(all_trades, tfs):
     kab tak - taaki page par seema saaf dikhe.
     """
     combos = {}
-    for t in all_trades:
+    for t in _trades_from_history(chart_tfs, bars1m):
         grp = _group_of(t["strategy"])
         for key in ("%s|%s" % (grp, t["tf"]), "ALL|%s" % t["tf"]):
             combos.setdefault(key, []).append(t)
@@ -56,9 +87,10 @@ def build_backtest(all_trades, tfs):
         out[key] = [_trade_json(t) for t in trades]
     meta = {}
     for label, iv, factor, mins in TIMEFRAMES:
-        if label not in tfs or not tfs[label]["closed"]:
+        src = chart_tfs if label in chart_tfs else tfs
+        if label not in src or not src[label]["closed"]:
             continue
-        closed = tfs[label]["closed"]
+        closed = src[label]["closed"]
         meta[label] = {
             "candles": len(closed),
             "from_ist": closed[0]["dt"].astimezone(IST).strftime("%d %b %Y %H:%M IST"),

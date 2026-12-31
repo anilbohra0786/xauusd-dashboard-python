@@ -243,5 +243,5 @@ def build_dashboard():
         "market_view": market_view,
         "open_positions": open_json, "orderbook": orderbook,
         "alerts": alerts[:300], "alerts_date": today.strftime("%d %b %Y"),
-        "backtest": build_backtest(all_trades, tfs),
+        "backtest": build_backtest(chart_tfs, tfs, bars1m),
     }
