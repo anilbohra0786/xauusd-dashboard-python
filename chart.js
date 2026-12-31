@@ -41,10 +41,14 @@ function chartView(tf, total){
 }
 
 /* IST time label (candle epoch seconds mein aata hai) */
+/* Formatter ek hi baar banta hai - pehle har label par naya
+   Intl.DateTimeFormat banta tha, jo Edge mein bahut bhaari padta
+   tha aur chart redraw ke saath page hang kar deta tha. */
+const IST_FMT = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",
+  day:"2-digit",month:"short",year:"2-digit",hour:"2-digit",
+  minute:"2-digit",hour12:false});
 function istParts(epoch){
-  const p = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",
-    day:"2-digit",month:"short",year:"2-digit",hour:"2-digit",
-    minute:"2-digit",hour12:false}).formatToParts(new Date(epoch*1000));
+  const p = IST_FMT.formatToParts(new Date(epoch*1000));
   const o={}; p.forEach(x=>{o[x.type]=x.value;}); return o;
 }
 function timeLabel(epoch, tf){
@@ -86,7 +90,18 @@ function niceStep(range, target){
   return (norm<1.5?1:norm<3.5?2:norm<7.5?5:10)*mag;
 }
 
+/* Draw coalesce: mouse ghumane / countdown / refresh se ek saath
+   kai draw maang aaye to keval ek draw agle frame mein hota hai.
+   Pehle har pointermove aur har second poora chart turant dobara
+   banta tha - kamzor computer par Edge page hang (RESULT_CODE_HUNG)
+   kar deta tha (31 Dec 2026). */
+let _drawPending = false;
 function drawChart(){
+  if(_drawPending) return;
+  _drawPending = true;
+  requestAnimationFrame(()=>{ _drawPending=false; drawChartNow(); });
+}
+function drawChartNow(){
   const cv = document.querySelector("#cv"); if(!cv || !D) return;
   const c = D.chart[chartTf]; if(!c || !c.candles.length) return;
   attachChartEvents(cv);
@@ -188,8 +203,8 @@ function drawChart(){
     labelJobs.sort((a,b)=>a.y-b.y);
     labelJobs.forEach(j=>{
       j.y = Math.max(j.h/2+2, Math.min(priceH-j.h/2-2, j.y));
-      let moved = true;
-      while(moved){
+      let moved = true, guard = 0;
+      while(moved && guard++ < 60){
         moved = false;
         for(const p of placed){
           if(xOverlap(j,p) && Math.abs(j.y-p.y) < (j.h+p.h)/2+2){
@@ -204,8 +219,8 @@ function drawChart(){
     for(let i=labelJobs.length-1;i>=0;i--){
       const j = labelJobs[i];
       if(j.y > priceH-j.h/2-2) j.y = priceH-j.h/2-2;
-      let moved = true;
-      while(moved){
+      let moved = true, guard = 0;
+      while(moved && guard++ < 60){
         moved = false;
         for(let k=i+1;k<labelJobs.length;k++){
           const p = labelJobs[k];
@@ -620,6 +635,7 @@ function attachChartEvents(cv){
 
 /* Countdown har second tick kare (chart dikh raha ho tabhi redraw) */
 setInterval(()=>{
+  if(document.hidden) return;   // peeche wala tab chart na banaye
   if(D && document.querySelector("#cv") &&
      (activeTab===HOME_TAB || activeTab===CHART_TAB ||
       activeTab===OB_CHART_TAB)) drawChart();

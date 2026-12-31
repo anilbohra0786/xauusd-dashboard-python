@@ -19,10 +19,11 @@ const OB_COL = {bg:"#0b1024", grid:"rgba(139,149,181,.14)",
                 eqh:"#39c5cf", eql:"#f0883e"};
 
 /* Neeche ke samay label (IST) - timeframe ke hisaab se */
+const OB_IST_FMT = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",
+  day:"2-digit",month:"short",year:"2-digit",hour:"2-digit",
+  minute:"2-digit",hour12:false});
 function obTimeLabel(epoch, tf){
-  const p = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",
-    day:"2-digit",month:"short",year:"2-digit",hour:"2-digit",
-    minute:"2-digit",hour12:false}).formatToParts(new Date(epoch*1000));
+  const p = OB_IST_FMT.formatToParts(new Date(epoch*1000));
   const o={}; p.forEach(x=>{o[x.type]=x.value;});
   if(tf==="1M") return o.month+" '"+o.year;
   if(tf==="1w"||tf==="1d") return o.day+" "+o.month;
@@ -37,7 +38,13 @@ function obNiceStep(range, target){
   return (norm<1.5?1:norm<3.5?2:norm<7.5?5:10)*mag;
 }
 
+let _obDrawPending = false;
 function drawOBChart(){
+  if(_obDrawPending) return;
+  _obDrawPending = true;
+  requestAnimationFrame(()=>{ _obDrawPending=false; drawOBChartNow(); });
+}
+function drawOBChartNow(){
   const cv = document.querySelector("#obcv"); if(!cv || !D) return;
   const c = D.chart[obTf]; if(!c || !c.candles.length) return;
   const ob = c.ob_chart; if(!ob) return;

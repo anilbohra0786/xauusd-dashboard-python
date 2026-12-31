@@ -156,7 +156,9 @@ async function loadDashboard(force=false){
   if(dashAbort) dashAbort.abort();
   const ctl = new AbortController(); dashAbort = ctl;
   try{
+    const to = setTimeout(()=>ctl.abort(), 25000);
     const r = await fetch("/api/dashboard"+(force?"?force=1":""), {signal:ctl.signal});
+    clearTimeout(to);
     const j = await r.json();
     if(j.error) throw new Error(j.error);
     D = j; lastOkAt = Date.now();
@@ -180,7 +182,9 @@ async function loadNews(force=false){
   if(newsAbort) newsAbort.abort();
   const ctl = new AbortController(); newsAbort = ctl;
   try{
+    const to = setTimeout(()=>ctl.abort(), 30000);
     const r = await fetch("/api/news"+(force?"?force=1":""), {signal:ctl.signal});
+    clearTimeout(to);
     const j = await r.json();
     if(!j.error){ NEWS=j; try{localStorage.setItem("xauusd-news-cache", JSON.stringify(j));}catch(_){}
       renderStats();
@@ -276,6 +280,7 @@ function biasInfo(m){
 
 function render(){
   if(!D) return;
+  if(document.hidden) return;   // peeche wala tab bhaari render na kare
   /* Candles slider drag ho raha ho to is refresh par page dobara mat
      banao - slider toot jayega. Chart taaza data se ban jayega,
      baaki page agle refresh par update ho jayega. */
@@ -1033,6 +1038,8 @@ window.addEventListener("resize",()=>{ clearTimeout(resizeT);
   resizeT=setTimeout(()=>{ if(!D) return;
     if(activeTab===HOME_TAB||activeTab===CHART_TAB) drawChart();
     if(activeTab===OB_CHART_TAB) drawOBChart(); },150); });
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden && D){ renderStats(); render(); } });
 renderTabs();
 loadDashboard();
 setTimeout(()=>loadNews(), 4000);  // news peeche background mein, cached pehle dikhta hai

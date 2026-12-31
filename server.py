@@ -13,6 +13,7 @@ Phir browser mein kholo:  http://localhost:8765
 Band karne ke liye is window mein Ctrl+C dabao.
 Port badalna ho to:  python server.py 9000   (ya PORT=9000 environment)
 """
+import gzip
 import json
 import os
 import threading
@@ -65,10 +66,17 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def send_json(self, obj, status=200):
-        body = json.dumps(obj).encode("utf-8")
+        body = json.dumps(obj, separators=(",", ":")).encode("utf-8")
+        # Gzip: dashboard JSON ~600KB hai, gzip se ~10 guna chhota -
+        # browser ko parse karne mein bojh kam, page hang nahi hota.
+        gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if gz:
+            body = gzip.compress(body, 6)
         try:
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            if gz:
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

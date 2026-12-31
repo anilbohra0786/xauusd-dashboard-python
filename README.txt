@@ -66,6 +66,18 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
   galti nahi - parity kaam mein Python ka font wapas chhota
   mat karna aur live ka font bada mat karna.
 
+PAGE HANG FIX (31 Dec 2026, v31):
+- Chart ab har second / har mouse-move par poora dobara nahi
+  banta; draw ek frame mein ek baar hota hai. Peeche wala tab
+  (hidden) chart/render nahi karta.
+- Samay label ka formatter ek hi baar banta hai (pehle har
+  label par naya banta tha - Edge mein page hang ki badi jad).
+- Dashboard data gzip mein aata hai (~600KB ki jagah ~125KB),
+  aur atki request 25 second mein band hokar dobara try hoti hai.
+- Edge mein "This page is having a problem (RESULT_CODE_HUNG)"
+  aaye to nayi zip se chalao; purani directory delete karke
+  extract karna, Ctrl+F5 bhi kar lena.
+
 PEHLA LOAD HALKA (31 Dec 2026 fix, v30):
 - Pehle load par dashboard data pehle aata hai, news peeche
   background mein aati hai - page pehle khul jata hai.
