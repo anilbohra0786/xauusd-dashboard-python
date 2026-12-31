@@ -6,16 +6,18 @@ YE KYA HAI?
 Ye aapke XAUUSD Live Dashboard ka alag Python + HTML project hai.
 Jo dashboard Muse app mein chalta hai, wahi poora dashboard is
 directory mein hai - koi feature chhoota nahi hai. Kul 14 pages hain.
-Menu mein sabse aage naya LIVE BOARD group hai (teen naye page), uske
-baad purane saare page waise hi hain. Dashboard Home par hi khulta hai:
+Menu mein Home tab sabse uper hai, uske baad LIVE BOARD group
+(teen page), phir purane saare page waise hi hain. Dashboard
+Home par hi khulta hai:
+Home
 LIVE BOARD: Live Order Block Board, Order Block Chart, Market X-Ray
-Home, Chart, Market View, News, Indicators, SMC + Levels,
+Chart, Market View, News, Indicators, SMC + Levels,
 Demand/Supply, Sessions, Open Positions,
 Orderbook (keval aaj ki date), Alerts (keval ENTRY/EXIT, aaj ke)
 
 VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
-- Left side dark sidebar: grouped menu (LIVE BOARD / Overview /
-  Markets / Trading) - hosted live dashboard jaisa hi structure, active page highlighted, neeche Live
+- Left side dark sidebar: grouped menu (Overview / LIVE BOARD /
+  Markets / Trading), Home sabse uper - hosted live dashboard jaisa hi structure, active page highlighted, neeche Live
   status, price aur Refresh button.
 - Uper gradient hero header: title, chips aur badi price.
 - Uske neeche 6 stat cards: Price (din ka change), Aaj ka
@@ -29,7 +31,8 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
   beech mein narrow column nahi. Mobile par sidebar uper
   horizontal menu ban jata hai.
 - Purane saare pages/features pehle jaise hi hain, kuch miss nahi;
-  LIVE BOARD ke teen page unke uper jude hain.
+  Home sabse uper, uske baad LIVE BOARD ke teen page jude hain.
+  Mobile menu mein bhi Home sabse pehle aata hai.
 - DESIGN PARITY: poore dashboard ka ek hi design system hai
   (style.css ke uper design tokens): ek hi font
   (system-ui stack - pages, button, input aur chart labels

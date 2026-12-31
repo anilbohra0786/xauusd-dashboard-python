@@ -1,9 +1,9 @@
 "use strict";
 const TABS = [
+  {g:"Overview", icon:"🏠", name:"Home", desc:"Poora market ek nazar mein — price, bias, chart aur saare pages"},
   {g:"LIVE BOARD", icon:"🧱", name:"Live Order Block Board", desc:"Har timeframe (3m–1M) ka net score −100..+100 — strongest bullish/bearish ranked"},
   {g:"LIVE BOARD", icon:"📐", name:"Order Block Chart", desc:"SMC zones chart — OB, FVG, EQH/EQL liquidity, BOS/CHoCH, premium/discount (main Chart se alag)"},
   {g:"LIVE BOARD", icon:"🩻", name:"Market X-Ray", desc:"Har timeframe ek dot — score vs momentum, session x-ray ke saath"},
-  {g:"Overview", icon:"🏠", name:"Home", desc:"Poora market ek nazar mein — price, bias, chart aur saare pages"},
   {g:"Markets", icon:"📈", name:"Chart", desc:"Candlestick chart Supertrend, VWAP, EMA, OB, FVG, Fibonacci aur levels ke saath"},
   {g:"Markets", icon:"🧭", name:"Market View", desc:"Combined bias, entry zone, SL, targets aur risk calculator"},
   {g:"Markets", icon:"📰", name:"News", desc:"Gold headlines impact ke saath aur ForexFactory calendar"},
@@ -15,10 +15,11 @@ const TABS = [
   {g:"Trading", icon:"📒", name:"Orderbook", desc:"Aaj ki closed trades, win rate aur strategy-wise result"},
   {g:"Trading", icon:"🔔", name:"Alerts", desc:"Aaj ke ENTRY aur EXIT alerts, exact format mein"},
 ];
-const BOARD_TAB = 0, OB_CHART_TAB = 1, XRAY_TAB = 2, HOME_TAB = 3,
+const HOME_TAB = 0, BOARD_TAB = 1, OB_CHART_TAB = 2, XRAY_TAB = 3,
       CHART_TAB = 4, MARKET_TAB = 5, NEWS_TAB = 6;
-/* Dashboard Home par hi khulta hai, jaise pehle khulta tha —
-   LIVE BOARD group menu mein sabse aage hai, pehla page nahi. */
+/* Home tab menu mein sabse uper hai (Anil ka order) aur
+   dashboard Home par hi khulta hai, jaise pehle khulta tha.
+   Uske baad LIVE BOARD group, phir baaki group waise hi. */
 let activeTab = HOME_TAB, D = null, NEWS = null, chartTf = "15m";
 /* Order Block Chart page ki APNI haalat - main chart (chartTf /
    overlays / candlesShown) se bilkul alag, taaki dono page ek
@@ -261,7 +262,7 @@ function render(){
   const focusId = ae && ae.id && ae.id.startsWith("rc_") ? ae.id : null;
   const selStart = focusId && ae.selectionStart!==undefined ? ae.selectionStart : null;
   const selEnd = focusId && ae.selectionEnd!==undefined ? ae.selectionEnd : null;
-  const fns = [vBoard,vOBChart,vXray,vHome,vChart,vMarket,vNews,vIndicators,vSMC,vDemand,vSessions,vPositions,vOrderbook,vAlerts];
+  const fns = [vHome,vBoard,vOBChart,vXray,vChart,vMarket,vNews,vIndicators,vSMC,vDemand,vSessions,vPositions,vOrderbook,vAlerts];
   $("#content").innerHTML = fns[activeTab]();
   if(activeTab===HOME_TAB || activeTab===CHART_TAB) drawChart();
   if(activeTab===OB_CHART_TAB) drawOBChart();
