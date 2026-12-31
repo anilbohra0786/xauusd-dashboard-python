@@ -6,10 +6,11 @@ YE KYA HAI?
 Ye aapke XAUUSD Live Dashboard ka alag Python + HTML project hai.
 Jo dashboard Muse app mein chalta hai, wahi poora dashboard is
 directory mein hai - koi feature chhoota nahi hai. Home page ke saath wahi
-10 pages:
+11 pages:
 Home, Chart, Market View, News, Indicators, SMC + Levels,
 Demand/Supply, Sessions, Open Positions,
-Orderbook (keval aaj ki date), Alerts (keval ENTRY/EXIT, aaj ke)
+Orderbook (keval aaj ki date), Alerts (keval ENTRY/EXIT, aaj ke),
+Backtest (purani candle par strategy parakhna)
 
 VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
 - Left side dark sidebar: grouped menu (Overview / Markets /
@@ -26,7 +27,7 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
 - Sidebar ke baad content poori chaudai use karta hai,
   beech mein narrow column nahi. Mobile par sidebar uper
   horizontal menu ban jata hai.
-- Saare 10 pages/features pehle jaise hi hain, kuch miss nahi.
+- Saare 11 pages/features pehle jaise hi hain, kuch miss nahi.
 - DESIGN PARITY: poore dashboard ka ek hi design system hai
   (style.css ke uper design tokens): ek hi font
   (system-ui stack - pages, button, input aur chart labels
@@ -35,7 +36,7 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
   panel ke kinare 16px, andar ke box 12px, pill/button
   gol (999px). Home, Chart, Market View, News, Indicators,
   SMC + Levels, Demand/Supply, Sessions, Open Positions,
-  Orderbook aur Alerts - har page yahi card/heading/table/
+  Orderbook, Alerts aur Backtest - har page yahi card/heading/table/
   button style use karta hai, taaki Python wala aur live
   dashboard same-to-same lagein.
 - FONT SIZE (keval Python wala bada hai): Anil ke instruction
@@ -178,6 +179,18 @@ Har slide mein kya hai:
   IST midnight par khud empty ho jata hai.
 - Alerts: keval ENTRY/EXIT exact format mein, keval aaj ke,
   newest pehle, strategy filter. Koi SL UPDATE nahi.
+- Backtest: strategy (Supertrend chaaro setting alag-alag,
+  Session, VWAP, ya sab ek saath), timeframe (3m-1M; VWAP
+  3m-45m, Session 3m/5m/15m) aur samay (pichhla 1/7/30 din
+  ya jitna data hai) chun kar purani band candle par wahi
+  live wale niyam se nateeja - kul trades, win rate, kul PnL
+  points + $ (0.01 lot), sabse badi jeet/haar, profit factor,
+  drawdown, equity curve aur trade list (IST samay ke saath).
+  Keval band trades gine jate hain. Dhyaan: dashboard ke paas
+  purana data seemit hai (3m ~100 candle, 15m ~193, 1d ~500),
+  isliye ye backtest chhota hai aur spread/slippage isme nahi
+  gina gaya. 5 saal wala bada backtest Dukascopy data se alag
+  chalta hai.
 
 Refresh: har 10 second apne aap update (news har 60 second).
 Ruk jaye to uper wala Refresh button dabao - atki request band
@@ -280,6 +293,9 @@ news/                          | News tab
   headlines.py                 |   RSS headlines laana, filter
   impact.py                    |   Gold impact + Hinglish summary
   calendar.py                  |   ForexFactory calendar, warning
+backtest/                      | Backtest page
+  backtest.py                  |   Closed trades ko strategy +
+                               |   timeframe hisaab se baantna
 dashboard/                     | Sab jodna
   dashboard.py                 |   Pura /api/dashboard data banana
 README.txt                     | Ye file

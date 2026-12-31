@@ -11,6 +11,7 @@ const TABS = [
   {g:"Trading", icon:"📂", name:"Open Positions", desc:"Saari open strategy positions Entry, SL aur PnL ke saath"},
   {g:"Trading", icon:"📒", name:"Orderbook", desc:"Aaj ki closed trades, win rate aur strategy-wise result"},
   {g:"Trading", icon:"🔔", name:"Alerts", desc:"Aaj ke ENTRY aur EXIT alerts, exact format mein"},
+  {g:"Trading", icon:"⏪", name:"Backtest", desc:"Purani candle par strategy parakho — win rate, PnL, drawdown, equity curve"},
 ];
 const NEWS_TAB = 3, CHART_TAB = 1, MARKET_TAB = 2;
 let activeTab = 0, D = null, NEWS = null, chartTf = "15m";
@@ -243,7 +244,7 @@ function render(){
   const focusId = ae && ae.id && ae.id.startsWith("rc_") ? ae.id : null;
   const selStart = focusId && ae.selectionStart!==undefined ? ae.selectionStart : null;
   const selEnd = focusId && ae.selectionEnd!==undefined ? ae.selectionEnd : null;
-  const fns = [vHome,vChart,vMarket,vNews,vIndicators,vSMC,vDemand,vSessions,vPositions,vOrderbook,vAlerts];
+  const fns = [vHome,vChart,vMarket,vNews,vIndicators,vSMC,vDemand,vSessions,vPositions,vOrderbook,vAlerts,vBacktest];
   $("#content").innerHTML = fns[activeTab]();
   if(activeTab===0 || activeTab===CHART_TAB) drawChart();
   if(activeTab===MARKET_TAB) initCalc();
@@ -668,6 +669,131 @@ function vAlerts(){
     }).join(""):'<p class="muted">Aaj abhi koi alert nahi</p>'}
     </div>
     <p class="muted">Keval ENTRY aur EXIT alerts, current date ke.</p></div>`;
+}
+
+/* ---------- Backtest (purani candle par strategy parakhna) ---------- */
+/* Chunav global state mein hai, 10-sec refresh par reset nahi hota.
+   Trades backend se aate hain (wahi live wale niyam, band candle par);
+   yahan strategy/timeframe/samay ke hisaab se hisaab banta hai.
+   Keval band (closed) trades gine jate hain, khuli position nahi. */
+const btState = {strategy:"ALL", tf:"15m", period:"all"};
+const BT_STRATEGIES = [
+  {k:"ALL", label:"Sab ek saath"},
+  {k:"ST (20, 2)", label:"ST (20, 2)"},
+  {k:"ST (10, 1)", label:"ST (10, 1)"},
+  {k:"ST (10, 2)", label:"ST (10, 2)"},
+  {k:"ST (20, 3)", label:"ST (20, 3)"},
+  {k:"Session", label:"Session"},
+  {k:"VWAP", label:"VWAP"},
+];
+const BT_TFS = ["3m","5m","15m","30m","45m","1h","4h","1d","1w","1M"];
+const BT_PERIODS = [
+  {k:"1", label:"Pichhla 1 din"},
+  {k:"7", label:"Pichhle 7 din"},
+  {k:"30", label:"Pichhle 30 din"},
+  {k:"all", label:"Jitna data hai"},
+];
+function btAllowedTfs(strategy){
+  if(strategy==="VWAP") return BT_TFS.slice(0,5);       /* 3m-45m */
+  if(strategy==="Session") return BT_TFS.slice(0,3);    /* 3m/5m/15m */
+  return BT_TFS;
+}
+window.setBt = (field,value) => { btState[field]=value; render(); };
+function btStats(trades){
+  const pnls = trades.map(t=>t.pnl);
+  const wins = pnls.filter(p=>p>0), losses = pnls.filter(p=>p<=0);
+  const total = pnls.reduce((a,p)=>a+p,0);
+  const grossWin = wins.reduce((a,p)=>a+p,0);
+  const grossLoss = Math.abs(losses.reduce((a,p)=>a+p,0));
+  let equity=0, peak=0, maxDd=0, runLoss=0, maxRunLoss=0;
+  const curve=[0];
+  pnls.forEach(p=>{
+    equity+=p; curve.push(equity);
+    if(equity>peak) peak=equity;
+    if(peak-equity>maxDd) maxDd=peak-equity;
+    runLoss = p<=0 ? runLoss+1 : 0;
+    if(runLoss>maxRunLoss) maxRunLoss=runLoss;
+  });
+  return {total:trades.length, wins:wins.length, losses:losses.length,
+    winRate: trades.length?Math.round(100*wins.length/trades.length):0,
+    pnl:total, best:pnls.length?Math.max(...pnls):null,
+    worst:pnls.length?Math.min(...pnls):null,
+    avgWin:wins.length?grossWin/wins.length:null,
+    avgLoss:losses.length?-grossLoss/losses.length:null,
+    profitFactor: grossLoss>0?grossWin/grossLoss:(grossWin>0?Infinity:null),
+    maxDd:maxDd, maxRunLoss:maxRunLoss, curve:curve};
+}
+function btEquitySvg(curve){
+  if(curve.length<2) return '<p class="muted">Equity curve ke liye kam se kam ek band trade chahiye.</p>';
+  const W=900,H=240,PAD=34;
+  const min=Math.min(0,...curve), max=Math.max(0,...curve);
+  const span=(max-min)||1;
+  const x=i=>PAD+(W-2*PAD)*i/(curve.length-1);
+  const y=v=>H-PAD-(H-2*PAD)*(v-min)/span;
+  const pts=curve.map((v,i)=>x(i).toFixed(1)+","+y(v).toFixed(1)).join(" ");
+  const last=curve[curve.length-1];
+  const col=last>=0?"#3fb950":"#f85149";
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Equity curve">
+    <line x1="${PAD}" y1="${y(0)}" x2="${W-PAD}" y2="${y(0)}" stroke="#8b95b5" stroke-dasharray="4 4"/>
+    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5"/>
+    <text x="${PAD}" y="18" fill="#8b95b5" font-size="13">Sabse uper ${signed(max)} pts</text>
+    <text x="${PAD}" y="${H-8}" fill="#8b95b5" font-size="13">Sabse niche ${signed(min)} pts</text>
+    <text x="${W-PAD}" y="18" fill="${col}" font-size="14" text-anchor="end">Aakhir mein ${signed(last)} pts / $${signed(last)}</text>
+  </svg>`;
+}
+function vBacktest(){
+  const bt=D.backtest||{combos:{},meta:{}};
+  const allowed=btAllowedTfs(btState.strategy);
+  if(!allowed.includes(btState.tf)) btState.tf=allowed[allowed.length-1];
+  const all=(bt.combos[btState.strategy+"|"+btState.tf]||[]);
+  const days=btState.period==="all"?null:Number(btState.period);
+  const cutoff=days===null?null:Date.now()/1000-days*86400;
+  const trades=cutoff===null?all:all.filter(t=>t.exit_epoch>=cutoff);
+  const s=btStats(trades);
+  const meta=bt.meta[btState.tf];
+  const sel=(field,opts)=>`<select class="ct-select" aria-label="${field}"
+      onchange="setBt('${field}',this.value)">
+      ${opts.map(o=>`<option value="${o.k}" ${btState[field]===o.k?"selected":""}>${o.label}</option>`).join("")}
+    </select>`;
+  const shown=trades.slice(-200).slice().reverse();
+  return `<div class="card"><h2>⏪ Backtest — purani candle par strategy parakho</h2>
+    <div class="charttoolbar">
+      <label class="ct-field"><span>Strategy</span>${sel("strategy",BT_STRATEGIES)}</label>
+      <label class="ct-field"><span>Timeframe</span>${sel("tf",allowed.map(tf=>({k:tf,label:tf})))}</label>
+      <label class="ct-field"><span>Samay</span>${sel("period",BT_PERIODS)}</label>
+    </div>
+    <p class="muted">${btState.strategy==="ALL"?"Sab ek saath = is timeframe ki saari strategy (Supertrend chaaro"+(btState.tf==="3m"||btState.tf==="5m"||btState.tf==="15m"?", Session":"")+(["3m","5m","15m","30m","45m"].includes(btState.tf)?", VWAP":"")+") ek saath.":""}
+    Keval band (closed) trades gine gaye hain, khuli position nahi. Samay exit ke samay se gina hai.</p>
+    <div class="grid">${stat(s.total,"Kul trades")}
+    ${stat(s.wins+" / "+s.losses,"Win / Loss")}
+    ${stat(s.winRate+"%","Win rate")}
+    ${stat(signed(s.pnl)+" pts","Kul PnL",pnlCls(s.pnl))}
+    ${stat("$"+signed(s.pnl),"Kul PnL (0.01 lot)",pnlCls(s.pnl))}
+    ${stat(s.best!==null?signed(s.best):"—","Sabse badi jeet","green")}
+    ${stat(s.worst!==null?signed(s.worst):"—","Sabse badi haar","red")}
+    ${stat(s.profitFactor===null?"—":s.profitFactor===Infinity?"∞ (haar nahi)":fmt(s.profitFactor),"Profit factor")}
+    ${stat("-"+fmt(s.maxDd)+" pts","Sabse bura drawdown","red")}
+    ${stat(s.avgWin!==null?signed(s.avgWin):"—","Ausat jeet","green")}
+    ${stat(s.avgLoss!==null?signed(s.avgLoss):"—","Ausat haar","red")}
+    ${stat(s.maxRunLoss,"Lagatar sabse zyada haar")}</div>
+    <h3>Equity curve (kul PnL, points)</h3>
+    ${btEquitySvg(s.curve)}
+    <p class="warn">Dhyaan do: dashboard ke paas purana data seemit hai${meta?` — ${btState.tf} par keval ${meta.candles} band candle hain (${esc(meta.from_ist)} se ${esc(meta.to_ist)} tak)`:""}.
+    Isliye ye backtest chhota hai; chhote timeframe par keval kuch ghante/din ka data hai.
+    Spread aur slippage is hisaab mein nahi gina gaya, isliye asal nateeja isse thoda kam hoga.
+    5 saal wala bada backtest Dukascopy data se alag chal raha hai, uski report alag se milegi.
+    Backtest bhavishya ki guarantee nahi hai.</p></div>
+  <div class="card"><h2>Trade list (${trades.length} trades${trades.length>200?", keval aakhri 200 dikh rahe hain, hisaab sab par hai":""})</h2>
+    <div class="tablewrap"><table>
+    <tr><th>Strategy</th><th>TF</th><th>Position</th><th>Entry</th><th>Exit</th><th>PnL</th></tr>
+    ${shown.length?shown.map(t=>`<tr><td>${esc(t.strategy)}</td><td>${t.tf}</td>
+      <td class="${["BUY","LONG"].includes(t.position)?"green":"red"}"><b>${t.position}</b></td>
+      <td>${fmt(t.entry)}<br><span class="muted">${esc(t.entry_time)}</span></td>
+      <td>${fmt(t.exit)}<br><span class="muted">${esc(t.exit_time)} · ${esc(t.reason)}</span></td>
+      <td class="${pnlCls(t.pnl)}"><b>${signed(t.pnl)}</b></td></tr>`).join("")
+      :'<tr><td colspan="6" class="muted">Is chunav mein koi band trade nahi hai — samay badha kar ya dusra timeframe chun kar dekho</td></tr>'}
+    </table></div>
+    <p class="muted">Strategy signal trades hain, MT5 ki real trades nahi.</p></div>`;
 }
 
 try{ const c=localStorage.getItem("xauusd-news-cache"); if(c) NEWS=JSON.parse(c); }catch(_){}

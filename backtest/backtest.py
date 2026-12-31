@@ -1,0 +1,67 @@
+# -*- coding: utf-8 -*-
+# backtest/backtest.py - Backtest page ka data jodna.
+#
+# Strategy ke trades wahi hain jo dashboard har refresh par purani
+# band candles par chalakar banata hai (Supertrend chaaro setting,
+# Session, VWAP - bilkul live wale niyam). Yahan unhi closed trades
+# ko strategy + timeframe ke hisaab se baantkar page ko bhejte hain;
+# page par strategy/timeframe/samay chunne se win rate, PnL,
+# drawdown aur equity curve wahi se banta hai.
+#
+# Imaandaar seema: dashboard ke paas purana data seemit hai
+# (3m ~100 candle, 15m ~193, 1d ~500), isliye ye backtest chhota
+# hai. Spread/slippage isme nahi gina gaya. 5 saal wala bada
+# backtest Dukascopy data se alag chalta hai.
+from core.config import IST, TIMEFRAMES
+from core.timeutil import close_time
+from strategies.common import dir_word, pnl_points
+
+
+def _trade_json(t):
+    return {"strategy": t["strategy"], "tf": t["tf"],
+            "position": dir_word(t["strategy"], t["direction"]),
+            "entry": round(t["entry"], 2),
+            "entry_time": t["entry_time"].astimezone(IST).strftime("%d %b %Y %H:%M IST"),
+            "exit": round(t["exit"], 2),
+            "exit_time": t["exit_time"].astimezone(IST).strftime("%d %b %Y %H:%M IST"),
+            "exit_epoch": int(t["exit_time"].timestamp()),
+            "reason": t["reason"],
+            "pnl": round(pnl_points(t["direction"], t["entry"], t["exit"]), 2)}
+
+
+def _group_of(strategy):
+    if strategy.startswith("ST "):
+        return strategy            # chaaro setting alag-alag
+    if "Session" in strategy:
+        return "Session"           # chaaro session ek saath
+    return "VWAP"
+
+
+def build_backtest(all_trades, tfs):
+    """Closed trades ko 'strategy|timeframe' combos mein baanto.
+
+    'ALL|<tf>' mein us timeframe ki saari strategy ek saath aati hain
+    (Supertrend chaaro + Session agar 3m/5m/15m + VWAP agar 3m-45m).
+    Saath mein har timeframe ka data-meta: kitni band candle, kab se
+    kab tak - taaki page par seema saaf dikhe.
+    """
+    combos = {}
+    for t in all_trades:
+        grp = _group_of(t["strategy"])
+        for key in ("%s|%s" % (grp, t["tf"]), "ALL|%s" % t["tf"]):
+            combos.setdefault(key, []).append(t)
+    out = {}
+    for key, trades in combos.items():
+        trades = sorted(trades, key=lambda x: x["exit_time"])
+        out[key] = [_trade_json(t) for t in trades]
+    meta = {}
+    for label, iv, factor, mins in TIMEFRAMES:
+        if label not in tfs or not tfs[label]["closed"]:
+            continue
+        closed = tfs[label]["closed"]
+        meta[label] = {
+            "candles": len(closed),
+            "from_ist": closed[0]["dt"].astimezone(IST).strftime("%d %b %Y %H:%M IST"),
+            "to_ist": close_time(closed[-1], label).astimezone(IST).strftime("%d %b %Y %H:%M IST"),
+        }
+    return {"combos": out, "meta": meta}
