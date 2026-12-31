@@ -22,10 +22,13 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
 - Uper gradient hero header: title, chips aur badi price.
 - Uske neeche stat cards ki line: Price (din ka change), Aaj ka
   Range, Market Bias, Open PnL, News Bias, DXY.
-- Sirf Chart page par usi line mein teen card aur jude hain -
-  Trend State, Last Signal, Open Positions (kul 9 card ek line
-  mein, unke link ke saath). Chart page par right side panel
-  nahi hain, isliye chart poori chaudaai ka hai. Baaki pages
+- Sirf Chart page par usi line mein ek card aur juda hai -
+  Trend State (kul 7 card ek line mein: Price, Aaj ka Range,
+  Market Bias, Open PnL, News Bias, DXY, Trend State). Last
+  Signal (Aaj) aur Open Positions card Chart tab se hataye gaye
+  hain (Anil, 31 Dec 2026). Chart page par right side panel
+  nahi hain, isliye chart poori chaudaai ka hai. Home bilkul
+  pehle jaisa hai (6 card + teen side panel). Baaki pages
   par 6 card wali line hi hai. Chhoti screen par card 3, phir
   2 column mein wrap ho jate hain.
 - Home page pehle jaisa hai aur pehle khulta hai: uper 6 stat

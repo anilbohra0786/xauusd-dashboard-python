@@ -40,13 +40,14 @@
              table cell padding 10px 13px, grid gap 12-14px,
              stat card padding 16px 18px, stat value 28px,
              stat row 1380px ke neeche 3 column (overflow na ho).
-             Sirf Chart par 9 card ek line mein (6 stat + Trend
-             State, Last Signal chauda, Open Positions), padding
-             13px 14px, value 25px, detail 13px; 1380px ke neeche
-             3 column, 600px ke neeche 2 column (Last Signal dono
-             column). Home pehle jaisa hai: 6 card wali line aur
-             chart ke daayein teen side panel. Baaki pages par bhi
-             6 card wali line hi hai.
+             Sirf Chart par 7 card ek line mein (6 stat + Trend
+             State; Last Signal aur Open Positions Chart se hataye
+             gaye), padding 13px 14px, value 25px, detail 13px;
+             1380px ke neeche 3 column, 600px ke neeche 2 column.
+             Home pehle jaisa hai: 6 card wali line aur chart ke
+             daayein teen side panel (Trend State, Last Signal,
+             Open Positions). Baaki pages par bhi 6 card wali line
+             hi hai.
    SELECT  : chart par keval do select — "Timeframe" aur
              "Indicator / Strategy" (tick on/off, rang ka gola + naam);
              timeframe button / indicator pill pattiyan nahi hain.
@@ -142,29 +143,27 @@ body{background:var(--bg);color:var(--text);
 .ts-label{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .ts-value{font-size:28px;font-weight:800;margin:3px 0 2px;word-break:break-word}
 .ts-detail{font-size:14px;color:var(--muted-2)}
-/* Sirf Chart: 9 card ek hi line mein (6 stat + Trend State, Last
-   Signal, Open Positions). Last Signal chauda hai taaki alert line
-   padhi ja sake. Chhoti screen par 3, phir 2 column mein wrap -
-   horizontal overflow kabhi nahi. */
-#statrow.statrow-nine{grid-template-columns:repeat(6,minmax(0,1fr))
-  minmax(0,1.15fr) minmax(0,1.7fr) minmax(0,1.25fr);gap:10px}
-#statrow.statrow-nine .topstat{padding:13px 14px;min-width:0}
-#statrow.statrow-nine .ts-value{font-size:25px;line-height:1.2}
-#statrow.statrow-nine .ts-detail{font-size:13px;line-height:1.45}
+/* Sirf Chart: 7 card ek hi line mein (6 stat + Trend State).
+   Last Signal (Aaj) aur Open Positions card Chart se hataye gaye
+   hain (Anil, 31 Dec 2026) - Home ke side panel waise hi hain.
+   Chhoti screen par 3, phir 2 column mein wrap - horizontal
+   overflow kabhi nahi. */
+#statrow.statrow-seven{grid-template-columns:repeat(6,minmax(0,1fr))
+  minmax(0,1.15fr);gap:10px}
+#statrow.statrow-seven .topstat{padding:13px 14px;min-width:0}
+#statrow.statrow-seven .ts-value{font-size:25px;line-height:1.2}
+#statrow.statrow-seven .ts-detail{font-size:13px;line-height:1.45}
 .topstat.trendstate{border-left-color:#7c5cd6}
 .topstat.trendstate.good{border-left-color:var(--green)}
 .topstat.trendstate.bad{border-left-color:var(--red)}
-.topstat.lastsignal .ts-value{font-family:ui-monospace,Consolas,monospace;
-  font-size:15px;font-weight:600;line-height:1.45}
 .ts-link{display:block;margin-top:6px;padding:0;border:none;background:none;
   color:var(--blue);font:inherit;font-size:13px;font-weight:700;
   cursor:pointer;text-align:left}
 .ts-link:hover{text-decoration:underline}
 @media(max-width:1380px){
-  #statrow.statrow-nine{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  #statrow.statrow-seven{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){
-  #statrow.statrow-nine{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #statrow.statrow-nine .topstat.lastsignal{grid-column:span 2}}
+  #statrow.statrow-seven{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* ---------- Panels (saare tabs) ---------- */
 main{width:100%}
@@ -311,15 +310,16 @@ footer{padding:6px 4px 24px;color:var(--faint);font-size:14px;text-align:center}
 .fib-nearest td{background:rgba(240,185,11,.14)}
 
 /* ---------- Chart (poori chaudaai; side panel nahi hain) ----------
-   Chart page par Trend State, Last Signal aur Open Positions
-   uper wali 9-card line mein hain (statrow-nine, uper dekho).
-   Home par ye teen daayein side panel mein hain (neeche dekho). */
+   Chart page par keval Trend State uper wali 7-card line mein hai
+   (statrow-seven, uper dekho); Last Signal aur Open Positions
+   Chart se hataye gaye hain. Home par ye teen daayein side panel
+   mein hain (neeche dekho). */
 canvas#cv{width:100%;height:max(68vh,calc(100vh - 340px));display:block;
   background:var(--deep);border-radius:var(--radius-box);margin-top:8px}
 canvas#cv.homecv{height:58vh;min-height:430px}
 
 /* ---------- Home: chart + daayein teen side panel (pehle jaisa) ----------
-   Uper 6 stat card ki line hai; 9-card line keval Chart par hai.
+   Uper 6 stat card ki line hai; 7-card line keval Chart par hai.
    Chhoti screen par side panel chart ke neeche aa jate hain. */
 .home-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;
   gap:16px;align-items:start;margin:0 0 16px}

@@ -188,14 +188,17 @@ setInterval(()=>{ // Updated age counter
 
 function stat(v,l,cls=""){ return `<div class="stat"><div class="v ${cls}">${v}</div><div class="l">${l}</div></div>`; }
 /* ---------- Uper wale stat cards (hero ke neeche) ----------
-   Sirf Chart page par 9 card ek hi line mein hain (Anil, 31 Dec 2026:
-   "inke sat isi line me jod do" - ye badlav keval Chart tab ke liye
-   tha): pehle 6 stat card, phir Trend State, Last Signal, Open
-   Positions - unke data aur link ke saath. Chart par side panel
-   nahi hain, isliye chart ko poori chaudaai milti hai.
+   Sirf Chart page par 7 card ek hi line mein hain (Anil, 31 Dec 2026:
+   "Chart wale tab me jo bol rha vo hi kr na keval chart wale me
+   last Signal (aaj) or Open Positions ye dono hta hi do 7 hi rhne
+   do" - ye badlav keval Chart tab ke liye hai): pehle 6 stat card,
+   phir Trend State. Last Signal (Aaj) aur Open Positions card Chart
+   se hataye gaye hain. Chart par side panel nahi hain, isliye chart
+   ko poori chaudaai milti hai.
    Home pehle jaisa hai: uper 6 card ki line, aur chart ke daayein
-   taraf wahi teen side panel (vHome dekho). Baaki pages par bhi
-   uper wali line 6 card ki hi rehti hai. */
+   taraf wahi teen side panel (Trend State, Last Signal, Open
+   Positions - vHome dekho). Baaki pages par bhi uper wali line
+   6 card ki hi rehti hai. */
 function topStat(label,value,detail,cls=""){
   return `<div class="topstat ${cls}"><div class="ts-label">${label}</div>
     <div class="ts-value">${value}</div><div class="ts-detail">${detail}</div></div>`;
@@ -209,8 +212,8 @@ function renderStats(){
   const chg = ds && ds.change!==null ? ds.change : null;
   const newsBias = NEWS ? NEWS.overall : "load ho raha hai";
   const newsCls = NEWS ? (NEWS.overall.includes("Bullish")?"good":NEWS.overall.includes("Bearish")?"bad":"") : "";
-  const nine = activeTab===CHART_TAB;
-  el.className = nine ? "statrow-nine" : "";
+  const seven = activeTab===CHART_TAB;
+  el.className = seven ? "statrow-seven" : "";
   let html =
     topStat("Price", fmt(D.price),
       chg===null?"din ka change —":`<span class="${pnlCls(chg)}">${signed(chg)} (${signed(ds.change_pct)}%) aaj</span>`,
@@ -228,22 +231,13 @@ function renderStats(){
     topStat("DXY", m.dxy?fmt(m.dxy.value):"—",
       m.dxy?`<span class="${m.dxy.change_pct>=0?"red":"green"}">${signed(m.dxy.change_pct)}%</span> · uper = gold par pressure`:"live data nahi",
       m.dxy?(m.dxy.change_pct>=0?"bad":"good"):"");
-  if(nine){
-    const lastAlert=(D.alerts&&D.alerts.length)?D.alerts[0]:"Aaj abhi koi alert nahi";
+  if(seven){
     html +=
     topStat("🧭 Trend State",
       `<span style="color:${biasInfo(m).color}">${biasInfo(m).label}</span>`,
       `Score ${signed(m.score)} / 10 · ATR(15m) ${m.atr15?fmt(m.atr15,1):"—"}`+
       `<button class="ts-link" onclick="setTab(${MARKET_TAB})">→ Market View kholo</button>`,
-      "trendstate "+biasInfo(m).cls) +
-    topStat("🔔 Last Signal (Aaj)", esc(lastAlert),
-      `<button class="ts-link" onclick="setTab(${ALERTS_TAB})">→ Saare alerts dekho</button>`,
-      "lastsignal gold") +
-    topStat("📂 Open Positions",
-      `<span class="${pnlCls(totalPnl)}">${signed(totalPnl)} pts</span>`,
-      `${p.length} open · ${longs} LONG · ${p.length-longs} SHORT · $${signed(totalPnl)} (0.01 lot)`+
-      `<button class="ts-link" onclick="setTab(${POSITIONS_TAB})">→ Positions dekho</button>`,
-      "openpositions "+(totalPnl>=0?"good":"bad"));
+      "trendstate "+biasInfo(m).cls);
   }
   el.innerHTML = html;
 }
@@ -577,7 +571,7 @@ function vXray(){
 /* Home pehle jaisa hai: uper 6 stat card ki line (renderStats),
    chart baayein aur daayein taraf teen side panel - Trend State,
    Last Signal, Open Positions - unke data aur link ke saath.
-   9-card wali line keval Chart page par hai, Home par nahi. */
+   7-card wali line keval Chart page par hai, Home par nahi. */
 function homeSidePanels(){
   const m=D.market_view;
   const p=D.open_positions||[];
