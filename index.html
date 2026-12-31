@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>XAUUSD Live Dashboard</title>
+<link rel="stylesheet" href="style.css?v=16">
+</head>
+<body>
+<div id="app">
+  <!-- Left sidebar: grouped menu + neeche live status -->
+  <aside id="sidebar">
+    <div class="logo">🥇<div><div class="logo-title">XAUUSD</div>
+      <div class="logo-sub">Live Dashboard</div></div></div>
+    <nav id="tabs"></nav>
+    <div class="side-status">
+      <div id="livestatus" class="live">● Live · har 10 sec update</div>
+      <div id="sideprice">—</div>
+      <div id="sideupdated" class="muted">load ho raha hai…</div>
+      <button id="refreshbtn" onclick="manualRefresh()">↻ Refresh</button>
+      <p class="muted side-note">Strategy signal positions hain, MT5 ki real positions nahi.
+      Analysis hai, final decision aapka — SL zaroor lagao.</p>
+    </div>
+  </aside>
+  <div id="maincol">
+    <!-- Hero header: gradient, title, chips, badi price -->
+    <header id="hero">
+      <div class="hero-left">
+        <h1>🥇 XAUUSD Mission Control</h1>
+        <p>Supertrend, Session, VWAP, SMC, EMA, levels aur news — sab ek jagah</p>
+        <div class="hero-chips">
+          <span>Spot XAUUSD</span><span>Har 10 sec update</span>
+          <span>ST (20,2) (10,1) (10,2) (20,3)</span><span>Session · VWAP · SMC</span>
+        </div>
+      </div>
+      <div class="pricebox">
+        <div id="price">—</div>
+        <div id="updated">load ho raha hai…</div>
+      </div>
+    </header>
+    <!-- Stat cards row (JS bharta hai) -->
+    <section id="statrow"></section>
+    <main id="content"><div class="card">Data load ho raha hai… pehli baar 10-20 second lag sakte hain.</div></main>
+    <footer>Strategy signal positions hain, MT5 ki real positions nahi. Analysis hai, final decision aapka — SL zaroor lagao.</footer>
+  </div>
+</div>
+<script src="chart.js?v=16"></script>
+<script src="app.js?v=16"></script>
+</body>
+</html>

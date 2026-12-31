@@ -1,0 +1,487 @@
+"use strict";
+/* chart.js — TradingView-style candlestick chart (Home + Chart page).
+   - Hari/laal bhari candles + wick, halki grid, right side price scale,
+     neeche time scale aur alag hisse mein tick-volume bars.
+   - Mouse/touch par dotted crosshair, right scale par price label,
+     neeche time label, uper-left OHLC legend.
+   - Wheel/pinch zoom + drag pan; zoom/pan haalat global state mein hai,
+     isliye 10-sec refresh/render par reset nahi hoti. User aakhri candle
+     par ho to nayi candle aane par chart khud aage badhta hai; peeche
+     pan kiya ho to wahi candles dikhti rehti hain. Dikhne wali candle
+     sankhya "Candles shown" slider (50-500) se aati hai, zoom bhi
+     wahi sankhya badalta hai. Data 500 candle tak aata hai jahan
+     history hai (core/history_cache.py).
+   - Last price dotted line + right scale par rang wala label
+     (uper hara, neeche laal) candle-close countdown ke saath.
+   Overlay haalat (13 indicator, select se tick) app.js ke global `overlays` state se aate hain. */
+
+const TF_MINUTES = {"3m":3,"5m":5,"15m":15,"30m":30,"45m":45,"1h":60,
+                    "4h":240,"1d":1440,"1w":10080,"1M":43200};
+const CHART_FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+const COL = {bg:"#0b1024", grid:"rgba(139,149,181,.14)",
+             axis:"#8b95b5", text:"#e8ecf6", muted:"#8b95b5",
+             up:"#3fb950", down:"#f85149", gold:"#f0b90b",
+             cross:"rgba(196,203,228,.55)"};
+
+/* Har timeframe ki apni view haalat: kitni candles dikhein (count) aur
+   right se kitni candles peeche hain (shift, 0 = aakhri candle par).
+   Count "Candles shown" slider (app.js ka candlesShown, 50-500) se
+   aata hai; wheel/pinch zoom bhi wahi sankhya badalta hai. Count
+   chaahi hui sankhya hai - data kam ho to chart utni hi candle
+   dikhayega jitni hain, lekin slider ki sankhya yaad rahegi. */
+const chartViews = {};
+const chartMouse = {x:null, y:null, inside:false};
+function chartView(tf, total){
+  if(!chartViews[tf]) chartViews[tf] = {count:candlesShown, shift:0,
+                                        lastEpoch:null};
+  const v = chartViews[tf];
+  v.count = Math.max(10, Math.min(500, v.count));
+  v.shift = Math.max(0, Math.min(v.shift, Math.max(0,total-5)));
+  return v;
+}
+
+/* IST time label (candle epoch seconds mein aata hai) */
+function istParts(epoch){
+  const p = new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",
+    day:"2-digit",month:"short",year:"2-digit",hour:"2-digit",
+    minute:"2-digit",hour12:false}).formatToParts(new Date(epoch*1000));
+  const o={}; p.forEach(x=>{o[x.type]=x.value;}); return o;
+}
+function timeLabel(epoch, tf){
+  const o = istParts(epoch);
+  if(tf==="1M") return o.month+" '"+o.year;
+  if(tf==="1w"||tf==="1d") return o.day+" "+o.month;
+  return o.hour+":"+o.minute;
+}
+function timeLabelFull(epoch, tf){
+  const o = istParts(epoch);
+  if(tf==="1M") return o.month+" 20"+o.year;
+  if(tf==="1w"||tf==="1d") return o.day+" "+o.month+" 20"+o.year;
+  return o.day+" "+o.month+" "+o.hour+":"+o.minute;
+}
+/* Candle band hone mein bacha samay (countdown label ke liye) */
+function candleCountdown(tf, lastEpoch){
+  const mins = TF_MINUTES[tf]; if(!mins || !lastEpoch) return "";
+  let closeEpoch;
+  if(tf==="1M"){
+    const d = new Date(lastEpoch*1000);
+    closeEpoch = Date.UTC(d.getUTCFullYear(), d.getUTCMonth()+1, 1)/1000;
+  }else{
+    closeEpoch = lastEpoch + mins*60;
+  }
+  let s = Math.max(0, Math.round(closeEpoch - Date.now()/1000));
+  const d = Math.floor(s/86400); s -= d*86400;
+  const h = Math.floor(s/3600); s -= h*3600;
+  const m = Math.floor(s/60); const sec = s - m*60;
+  const p2 = n => String(n).padStart(2,"0");
+  if(d>0) return d+"d "+p2(h)+":"+p2(m)+":"+p2(sec);
+  if(h>0) return p2(h)+":"+p2(m)+":"+p2(sec);
+  return p2(m)+":"+p2(sec);
+}
+/* Price scale ke liye saaf-saaf tick step (1/2/5 × 10^n) */
+function niceStep(range, target){
+  const raw = range/Math.max(1,target);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw/mag;
+  return (norm<1.5?1:norm<3.5?2:norm<7.5?5:10)*mag;
+}
+
+function drawChart(){
+  const cv = document.querySelector("#cv"); if(!cv || !D) return;
+  const c = D.chart[chartTf]; if(!c || !c.candles.length) return;
+  attachChartEvents(cv);
+
+  const dpr = window.devicePixelRatio || 1;
+  const rect = cv.getBoundingClientRect();
+  const W = Math.max(300, rect.width), H = Math.max(300, rect.height);
+  if(cv.width !== Math.round(W*dpr) || cv.height !== Math.round(H*dpr)){
+    cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+  }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  const fs = W>900 ? 15 : 12;         // Python bada font scale (v12)
+  const axisW = W>900 ? 92 : 70;      // right price scale ki chaudai
+  const timeH = 30;                   // neeche time scale
+  const plotW = W - axisW;
+  const volH = Math.round((H-timeH)*0.13);
+  const priceH = H - timeH - volH;
+  const volTop = priceH, volBot = H - timeH;
+
+  const all = c.candles, total = all.length;
+  const v = chartView(chartTf, total);
+  /* Nayi candle aayi ho aur user peeche pan kiye ho, to shift utna hi
+     badha do taaki wahi candles dikhti rahein; aakhri candle par ho
+     (shift 0) to chart khud aage badhega. */
+  const lastEpoch = all[total-1].epoch;
+  if(v.lastEpoch && lastEpoch > v.lastEpoch && v.shift > 0){
+    const mins = TF_MINUTES[chartTf] || 15;
+    v.shift += Math.max(1, Math.round((lastEpoch - v.lastEpoch)/(mins*60)));
+    v.shift = Math.min(v.shift, Math.max(0,total-5));
+  }
+  v.lastEpoch = lastEpoch;
+
+  const effCount = Math.min(v.count, total);   // data kam ho to utni hi
+  const end = total - v.shift;                 // exclusive
+  const start = Math.max(0, end - effCount);
+  const vis = all.slice(start, end);
+  const n = vis.length;
+  const slot = plotW / Math.max(1, effCount);
+  const rightGap = (effCount - n) * slot;      // left par khaali jagah jab peeche pan ho
+  const X = i => rightGap + slot*(i + 0.5);    // i = visible index
+  const bw = Math.max(1, Math.min(28, slot*0.68));
+
+  /* Price range: dikhti candles + chalu overlay lines + last price */
+  let mn = Infinity, mx = -Infinity;
+  vis.forEach(x=>{ mn=Math.min(mn,x.l); mx=Math.max(mx,x.h); });
+  const series = key => {
+    if(key.startsWith("st_")){
+      const def = OVERLAY_DEFS.find(d=>d.k===key);
+      return def && c.st_all ? c.st_all[def.label] : null;
+    }
+    return c[key] || null;
+  };
+  OVERLAY_DEFS.forEach(d=>{
+    if(!overlays[d.k] || d.k==="ob" || d.k==="fvg" ||
+       d.k==="levels" || d.k==="fib") return;
+    const arr = series(d.k); if(!arr) return;
+    for(let i=start;i<end;i++){
+      const val = arr[i];
+      if(val!==null && val!==undefined){ mn=Math.min(mn,val); mx=Math.max(mx,val); }
+    }
+  });
+  if(D.price){ mn=Math.min(mn,D.price); mx=Math.max(mx,D.price); }
+  if(!isFinite(mn) || !isFinite(mx)){ mn=0; mx=1; }
+  const rg = (mx-mn) || 1; mn -= rg*0.06; mx += rg*0.06;
+  const Y = val => priceH * (mx-val)/(mx-mn);
+  const priceAtY = y => mx - (y/priceH)*(mx-mn);
+
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = COL.bg; ctx.fillRect(0,0,W,H);
+  ctx.font = fs+"px "+CHART_FONT;
+  ctx.textBaseline = "middle";
+
+  /* ---- Grid + right price scale ---- */
+  const step = niceStep(mx-mn, Math.max(4, Math.round(priceH/64)));
+  const dec = step>=1 ? 0 : step>=0.1 ? 1 : 2;
+  ctx.lineWidth = 1;
+  for(let val=Math.ceil(mn/step)*step; val<=mx; val+=step){
+    const y = Y(val);
+    ctx.strokeStyle = COL.grid;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
+    ctx.fillStyle = COL.axis; ctx.textAlign = "left";
+    ctx.fillText(val.toFixed(dec), plotW+8, y);
+  }
+  /* Vertical grid + time scale labels */
+  const tickEvery = Math.max(1, Math.ceil(n / Math.max(3, Math.floor(plotW/110))));
+  ctx.textAlign = "center";
+  for(let i=0;i<n;i++){
+    if(i % tickEvery !== 0 && i !== n-1) continue;
+    const x = X(i);
+    ctx.strokeStyle = COL.grid;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,volBot); ctx.stroke();
+    ctx.fillStyle = COL.axis;
+    const lbl = timeLabel(vis[i].epoch, chartTf);
+    ctx.fillText(lbl, Math.max(34, Math.min(plotW-34, x)), volBot + timeH/2);
+  }
+  /* Volume pane ki uper wali rekha */
+  ctx.strokeStyle = "rgba(139,149,181,.25)";
+  ctx.beginPath(); ctx.moveTo(0,volTop); ctx.lineTo(W,volTop); ctx.stroke();
+  ctx.strokeStyle = "rgba(139,149,181,.35)";
+  ctx.beginPath(); ctx.moveTo(plotW,0); ctx.lineTo(plotW,volBot); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,volBot); ctx.lineTo(W,volBot); ctx.stroke();
+
+  /* ---- Zones: Order Blocks / FVG ---- */
+  const zone = (z,color,label)=>{
+    const zi = all.findIndex(x=>x.epoch>=z.epoch);
+    const from = zi<0 ? 0 : zi;
+    const x1 = X(Math.max(0,from-start)) - slot/2;
+    const x2 = X(n-1) + slot/2;
+    if(x2<0 || x1>plotW) return;
+    const y1 = Y(z.top), y2 = Y(z.bottom);
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.max(0,x1), y1, Math.min(plotW,x2)-Math.max(0,x1),
+                 Math.max(2,y2-y1));
+    ctx.fillStyle = COL.text; ctx.textAlign = "left";
+    if(x1+4 < plotW-40) ctx.fillText(label, Math.max(4,x1+4), y1+fs*0.75);
+  };
+  if(overlays.ob && c.obs) c.obs.forEach(o=>zone(o,
+    o.bias>0?"rgba(63,185,80,.20)":"rgba(248,81,73,.20)",
+    o.kind==="Swing"?"Swing OB":"OB"));
+  if(overlays.fvg && c.fvgs) c.fvgs.forEach(f=>zone(f,
+    f.bias>0?"rgba(88,166,255,.18)":"rgba(188,140,255,.18)","FVG"));
+
+  /* ---- Fibonacci zones + lines ---- */
+  if(overlays.fib && D.fibonacci && D.fibonacci.levels){
+    const fl = D.fibonacci.levels;
+    const zoneCols = ["rgba(154,164,178,.10)","rgba(34,184,207,.10)",
+      "rgba(12,166,120,.10)","rgba(55,178,77,.10)",
+      "rgba(148,216,45,.08)","rgba(240,185,11,.08)"];
+    for(let i=0;i<fl.length-1;i++){
+      const yTop = Y(Math.min(mx,fl[i].value));
+      const yBot = Y(Math.max(mn,fl[i+1].value));
+      if(yBot<=yTop) continue;
+      ctx.fillStyle = zoneCols[i] || "rgba(154,164,178,.08)";
+      ctx.fillRect(0,yTop,plotW,yBot-yTop);
+    }
+    fl.forEach(l=>{
+      if(l.value<mn || l.value>mx) return;
+      const y = Y(l.value);
+      ctx.strokeStyle = l.color; ctx.lineWidth = l.nearest?2.2:1.3;
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
+      ctx.lineWidth = 1;
+      const txt = "Fib "+l.label+" — "+fmt(l.value);
+      ctx.font = (l.nearest?"bold ":"")+fs+"px "+CHART_FONT;
+      const tw = ctx.measureText(txt).width;
+      ctx.fillStyle = "rgba(11,16,36,.78)";
+      ctx.fillRect(plotW-tw-10, y-fs-4, tw+8, fs+6);
+      ctx.fillStyle = l.color; ctx.textAlign = "left";
+      ctx.fillText(txt, plotW-tw-6, y-fs/2-1);
+      ctx.font = fs+"px "+CHART_FONT;
+    });
+  }
+
+  /* ---- Important levels ---- */
+  if(overlays.levels && c.levels) c.levels.forEach(l=>{
+    if(l.value<mn || l.value>mx) return;
+    const y = Y(l.value);
+    ctx.strokeStyle = "rgba(240,185,11,.45)"; ctx.setLineDash([3,4]);
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
+    ctx.setLineDash([]);
+    const txt = l.name+" "+fmt(l.value);
+    const tw = ctx.measureText(txt).width;
+    ctx.fillStyle = "rgba(11,16,36,.78)";
+    ctx.fillRect(2, y-fs-4, tw+8, fs+6);
+    ctx.fillStyle = COL.gold; ctx.textAlign = "left";
+    ctx.fillText(txt, 6, y-fs/2-1);
+  });
+
+  /* ---- Candles ---- */
+  vis.forEach((x,i)=>{
+    const up = x.c>=x.o, col = up?COL.up:COL.down;
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(i),Y(x.h)); ctx.lineTo(X(i),Y(x.l)); ctx.stroke();
+    const y1 = Y(Math.max(x.o,x.c)), y2 = Y(Math.min(x.o,x.c));
+    ctx.fillRect(X(i)-bw/2, y1, bw, Math.max(1,y2-y1));
+  });
+
+  /* ---- Indicator lines (har toggle apni series, apna rang) ---- */
+  const line = (arr,color,width)=>{
+    if(!arr) return;
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); let started = false;
+    for(let i=0;i<n;i++){
+      const val = arr[start+i];
+      if(val===null || val===undefined){ started=false; continue; }
+      if(!started){ ctx.moveTo(X(i),Y(val)); started=true; }
+      else ctx.lineTo(X(i),Y(val));
+    }
+    ctx.stroke(); ctx.lineWidth = 1;
+  };
+  OVERLAY_DEFS.forEach(d=>{
+    if(!overlays[d.k]) return;
+    if(d.k==="ob"||d.k==="fvg"||d.k==="levels"||d.k==="fib") return;
+    line(series(d.k), d.color, d.k==="vwap"?1.8:d.k.startsWith("st_")?1.4:1.1);
+  });
+
+  /* ---- Volume bars (alag hisse mein, halke rang) ---- */
+  const maxV = Math.max(1, ...vis.map(x=>x.v||0));
+  vis.forEach((x,i)=>{
+    ctx.fillStyle = x.c>=x.o ? "rgba(63,185,80,.45)" : "rgba(248,81,73,.45)";
+    const vh = (volH-6)*(x.v||0)/maxV;
+    ctx.fillRect(X(i)-bw/2, volBot-vh, bw, Math.max(1,vh));
+  });
+  ctx.fillStyle = COL.axis; ctx.textAlign = "left";
+  ctx.fillText("Vol", 6, volTop+fs*0.75);
+
+  /* ---- Last price line + right scale label + countdown ---- */
+  const last = all[total-1];
+  if(D.price && D.price>=mn && D.price<=mx){
+    const y = Y(D.price);
+    const up = D.price >= last.o;
+    const col = up ? COL.up : COL.down;
+    ctx.strokeStyle = col; ctx.setLineDash([5,4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
+    ctx.setLineDash([]);
+    const cd = candleCountdown(chartTf, last.epoch);
+    const boxH = cd ? fs*2+10 : fs+10;
+    const by = Math.max(0, Math.min(priceH-boxH, y-boxH/2));
+    ctx.fillStyle = col;
+    ctx.fillRect(plotW+1, by, axisW-2, boxH);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+    ctx.font = "bold "+fs+"px "+CHART_FONT;
+    ctx.fillText(fmt(D.price), plotW+axisW/2, cd ? by+fs*0.75 : by+boxH/2);
+    if(cd){
+      ctx.font = (fs-2)+"px "+CHART_FONT;
+      ctx.fillText(cd, plotW+axisW/2, by+fs*1.75);
+    }
+    ctx.font = fs+"px "+CHART_FONT;
+  }
+
+  /* ---- Crosshair + OHLC legend ---- */
+  let focus = n-1;
+  if(chartMouse.inside && chartMouse.x!==null && chartMouse.x<plotW){
+    focus = Math.max(0, Math.min(n-1,
+      Math.floor((chartMouse.x-rightGap)/slot)));
+  }
+  const fc = vis[focus];
+  if(chartMouse.inside && chartMouse.x!==null){
+    const cx = X(focus);
+    const cy = Math.max(0, Math.min(volBot, chartMouse.y));
+    ctx.strokeStyle = COL.cross; ctx.setLineDash([4,4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,volBot); ctx.stroke();
+    if(cy<=priceH){
+      ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(plotW,cy); ctx.stroke();
+      /* Right scale par crosshair price label */
+      const pTxt = fmt(priceAtY(cy));
+      ctx.fillStyle = "#2a3464";
+      ctx.fillRect(plotW+1, Math.max(0,cy-(fs+8)/2), axisW-2, fs+8);
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+      ctx.fillText(pTxt, plotW+axisW/2, cy);
+    }
+    /* Neeche time label */
+    const tTxt = timeLabelFull(fc.epoch, chartTf);
+    ctx.font = fs+"px "+CHART_FONT;
+    const tw = ctx.measureText(tTxt).width + 16;
+    const tx = Math.max(0, Math.min(plotW-tw, cx-tw/2));
+    ctx.fillStyle = "#2a3464";
+    ctx.fillRect(tx, volBot+2, tw, timeH-4);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+    ctx.fillText(tTxt, tx+tw/2, volBot+timeH/2);
+    ctx.setLineDash([]);
+  }
+
+  /* OHLC legend (uper-left): crosshair wali candle, warna aakhri */
+  if(fc){
+    const chg = fc.c - fc.o;
+    const chgPct = fc.o ? chg/fc.o*100 : 0;
+    const up = chg>=0;
+    const title = "XAUUSD · "+chartTf;
+    const ohlc = "O "+fmt(fc.o)+"  H "+fmt(fc.h)+"  L "+fmt(fc.l)+
+                 "  C "+fmt(fc.c);
+    const chgTxt = (up?"+":"")+fmt(chg)+" ("+(up?"+":"")+fmt(chgPct)+"%)";
+    ctx.font = "bold "+fs+"px "+CHART_FONT;
+    const w1 = ctx.measureText(title).width;
+    ctx.font = fs+"px "+CHART_FONT;
+    const w2 = ctx.measureText(ohlc).width;
+    const w3 = ctx.measureText(chgTxt).width;
+    /* Chalu indicators ke value (focus candle par), dusri line mein */
+    const indParts = [];
+    OVERLAY_DEFS.forEach(d=>{
+      if(!overlays[d.k]) return;
+      if(d.k==="ob"||d.k==="fvg"||d.k==="levels"||d.k==="fib") return;
+      const arr = series(d.k);
+      const val = arr ? arr[start+focus] : null;
+      if(val!==null && val!==undefined)
+        indParts.push({txt:d.label+" "+fmt(val), color:d.color});
+    });
+    let indW = 0;
+    indParts.forEach(p=>{ indW += ctx.measureText(p.txt).width + 14; });
+    const boxW = Math.min(plotW-8, Math.max(w1+w2+w3+36, indW+16));
+    const boxH = indParts.length ? fs*2+18 : fs+14;
+    ctx.fillStyle = "rgba(11,16,36,.82)";
+    ctx.fillRect(6,6,boxW,boxH);
+    ctx.strokeStyle = "rgba(139,149,181,.35)";
+    ctx.strokeRect(6,6,boxW,boxH);
+    let lx = 14; const ly = 6 + (fs+14)/2;
+    ctx.textAlign = "left";
+    ctx.font = "bold "+fs+"px "+CHART_FONT; ctx.fillStyle = COL.gold;
+    ctx.fillText(title, lx, ly); lx += w1+12;
+    ctx.font = fs+"px "+CHART_FONT; ctx.fillStyle = COL.text;
+    ctx.fillText(ohlc, lx, ly); lx += w2+12;
+    ctx.fillStyle = up ? COL.up : COL.down;
+    ctx.fillText(chgTxt, lx, ly);
+    if(indParts.length){
+      let ix = 14; const iy = 6 + fs + 14 + fs/2;
+      indParts.forEach(p=>{
+        if(ix + ctx.measureText(p.txt).width > boxW) return;
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.txt, ix, iy);
+        ix += ctx.measureText(p.txt).width + 14;
+      });
+    }
+  }
+  ctx.textBaseline = "alphabetic";
+}
+
+/* ---- Mouse / touch: crosshair, drag pan, wheel + pinch zoom ---- */
+function attachChartEvents(cv){
+  if(cv._tvBound) return;
+  cv._tvBound = true;
+  cv.style.cursor = "crosshair";
+  cv.style.touchAction = "none";
+  const pointers = new Map();
+  let drag = null, pinchDist = null;
+
+  const pos = e => {
+    const r = cv.getBoundingClientRect();
+    return {x:e.clientX-r.left, y:e.clientY-r.top, w:r.width};
+  };
+  const view = () => {
+    const c = D && D.chart[chartTf];
+    return c ? chartView(chartTf, c.candles.length) : null;
+  };
+
+  cv.addEventListener("pointermove", e=>{
+    const p = pos(e);
+    /* Sirf dabaye hue pointer gino — warna bina dabaye mouse ghumane
+       par bhi pointer jud jayega aur drag pan pinch samajh baithega. */
+    if(pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+    chartMouse.x = p.x; chartMouse.y = p.y; chartMouse.inside = true;
+    const v = view(); if(!v){ drawChart(); return; }
+    if(pointers.size===2){
+      const pts = [...pointers.values()];
+      const dist = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+      if(pinchDist && dist>0){
+        /* Zoom slider wali sankhya hi badle, taaki dono sync rahein */
+        setCandlesShown(v.count * pinchDist/dist, true);
+      }
+      pinchDist = dist;
+    }else if(drag){
+      const total = (D.chart[chartTf]||{candles:[]}).candles.length;
+      const slot = (p.w-92) / Math.max(1, Math.min(v.count, total||v.count));
+      const moved = Math.round((p.x-drag.x)/Math.max(1,slot));
+      v.shift = Math.max(0, drag.shift + moved);
+    }
+    drawChart();
+  });
+  cv.addEventListener("pointerdown", e=>{
+    const p = pos(e);
+    pointers.set(e.pointerId, p);
+    const v = view();
+    drag = v ? {x:p.x, shift:v.shift} : null;
+    pinchDist = null;
+    try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  const endPointer = e=>{
+    pointers.delete(e.pointerId);
+    if(pointers.size<2) pinchDist = null;
+    if(pointers.size===0) drag = null;
+  };
+  cv.addEventListener("pointerup", endPointer);
+  cv.addEventListener("pointercancel", endPointer);
+  cv.addEventListener("pointerleave", ()=>{
+    chartMouse.inside = false; chartMouse.x = null; chartMouse.y = null;
+    drawChart();
+  });
+  cv.addEventListener("wheel", e=>{
+    e.preventDefault();
+    const v = view(); if(!v) return;
+    const factor = e.deltaY>0 ? 1.15 : 1/1.15;
+    /* Zoom slider wali sankhya hi badle, taaki dono sync rahein */
+    setCandlesShown(v.count*factor, true);
+    drawChart();
+  }, {passive:false});
+  cv.addEventListener("dblclick", ()=>{
+    const c = D && D.chart[chartTf];
+    if(c) chartViews[chartTf] = {count:candlesShown,
+                                 shift:0, lastEpoch:c.candles[c.candles.length-1].epoch};
+    drawChart();
+  });
+}
+
+/* Countdown har second tick kare (chart dikh raha ho tabhi redraw) */
+setInterval(()=>{
+  if(D && document.querySelector("#cv") &&
+     (activeTab===0 || activeTab===CHART_TAB)) drawChart();
+}, 1000);
