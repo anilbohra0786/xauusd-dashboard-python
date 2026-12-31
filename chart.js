@@ -191,6 +191,29 @@ function drawChart(){
   ctx.beginPath(); ctx.moveTo(plotW,0); ctx.lineTo(plotW,volBot); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0,volBot); ctx.lineTo(W,volBot); ctx.stroke();
 
+  /* ---- Premium/Discount shading (keval Order Block Chart page) ----
+     Equilibrium ke uper Premium (halka laal), neeche Discount
+     (halka hara); label right kinare par. */
+  const onOBChart = (typeof OB_CHART_TAB!=="undefined" && activeTab===OB_CHART_TAB);
+  if(onOBChart && c.premium_discount){
+    const pd = c.premium_discount;
+    const yEq = Y(Math.max(mn, Math.min(mx, pd.equilibrium)));
+    ctx.fillStyle = "rgba(248,81,73,.07)";
+    ctx.fillRect(0, 0, plotW, Math.max(0,yEq));
+    ctx.fillStyle = "rgba(63,185,80,.07)";
+    ctx.fillRect(0, yEq, plotW, Math.max(0,priceH-yEq));
+    ctx.strokeStyle = "rgba(240,185,11,.65)"; ctx.setLineDash([7,5]);
+    ctx.beginPath(); ctx.moveTo(0,yEq); ctx.lineTo(plotW,yEq); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(248,81,73,.95)";
+    ctx.fillText("PREMIUM", plotW-8, Math.max(fs, yEq-fs));
+    ctx.fillStyle = "rgba(63,185,80,.95)";
+    ctx.fillText("DISCOUNT", plotW-8, Math.min(priceH-fs, yEq+fs));
+    ctx.fillStyle = COL.gold; ctx.textAlign = "left";
+    ctx.fillText("Equilibrium "+fmt(pd.equilibrium), 8, yEq-fs*0.8);
+  }
+
   /* ---- Zones: Order Blocks / FVG ---- */
   const zone = (z,color,label)=>{
     const zi = all.findIndex(x=>x.epoch>=z.epoch);
@@ -202,14 +225,18 @@ function drawChart(){
     ctx.fillStyle = color;
     ctx.fillRect(Math.max(0,x1), y1, Math.min(plotW,x2)-Math.max(0,x1),
                  Math.max(2,y2-y1));
+    ctx.strokeStyle = color.replace(/\.[0-9]+\)$/, ".55)");
+    ctx.strokeRect(Math.max(0,x1), y1, Math.min(plotW,x2)-Math.max(0,x1),
+                   Math.max(2,y2-y1));
     ctx.fillStyle = COL.text; ctx.textAlign = "left";
     if(x1+4 < plotW-40) ctx.fillText(label, Math.max(4,x1+4), y1+fs*0.75);
   };
   if(overlays.ob && c.obs) c.obs.forEach(o=>zone(o,
     o.bias>0?"rgba(63,185,80,.20)":"rgba(248,81,73,.20)",
-    o.kind==="Swing"?"Swing OB":"OB"));
+    (o.bias>0?"Bullish ":"Bearish ")+(o.kind==="Swing"?"Swing OB":"Internal OB")));
   if(overlays.fvg && c.fvgs) c.fvgs.forEach(f=>zone(f,
-    f.bias>0?"rgba(88,166,255,.18)":"rgba(188,140,255,.18)","FVG"));
+    f.bias>0?"rgba(88,166,255,.18)":"rgba(188,140,255,.18)",
+    (f.bias>0?"Bullish ":"Bearish ")+"FVG"));
 
   /* ---- Fibonacci zones + lines ---- */
   if(overlays.fib && D.fibonacci && D.fibonacci.levels){
@@ -256,6 +283,34 @@ function drawChart(){
     ctx.fillText(txt, 6, y-fs/2-1);
   });
 
+  /* ---- EQH/EQL liquidity lines + nearest support/resistance
+     (keval Order Block Chart page) ---- */
+  if(onOBChart && c.eq_levels) c.eq_levels.forEach(e=>{
+    if(e.value<mn || e.value>mx) return;
+    const y = Y(e.value);
+    const col = e.name==="EQH" ? "#39c5cf" : "#f0883e";
+    ctx.strokeStyle = col; ctx.setLineDash([2,4]);
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = col; ctx.textAlign = "left";
+    ctx.fillText(e.name+" "+fmt(e.value), 8, y-fs*0.8);
+  });
+  if(onOBChart && overlays.levels && D.levels){
+    const sr = [...(D.levels.resistance||[]).slice(0,3).map(l=>({...l,sr:"Resistance"})),
+                ...(D.levels.support||[]).slice(0,3).map(l=>({...l,sr:"Support"}))];
+    sr.forEach(l=>{
+      if(l.value<mn || l.value>mx) return;
+      const y = Y(l.value);
+      ctx.strokeStyle = l.sr==="Resistance" ? "rgba(248,81,73,.55)" : "rgba(63,185,80,.55)";
+      ctx.setLineDash([9,5]);
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = l.sr==="Resistance" ? COL.down : COL.up;
+      ctx.textAlign = "right";
+      ctx.fillText(l.sr+" "+fmt(l.value), plotW-8, y-fs*0.8);
+    });
+  }
+
   /* ---- Candles ---- */
   vis.forEach((x,i)=>{
     const up = x.c>=x.o, col = up?COL.up:COL.down;
@@ -282,6 +337,27 @@ function drawChart(){
     if(!overlays[d.k]) return;
     if(d.k==="ob"||d.k==="fvg"||d.k==="levels"||d.k==="fib") return;
     line(series(d.k), d.color, d.k==="vwap"?1.8:d.k.startsWith("st_")?1.4:1.1);
+  });
+
+  /* ---- BOS/CHoCH markers (keval Order Block Chart page) ----
+     Event wali candle par teer (arrow) + chhota label. */
+  if(onOBChart && c.events) c.events.forEach(ev=>{
+    const idx = all.findIndex(x=>x.epoch>=ev.epoch);
+    if(idx<start || idx>=end) return;
+    if(ev.level<mn || ev.level>mx) return;
+    const x = X(idx-start), y = Y(ev.level);
+    const col = ev.bias>0 ? COL.up : COL.down;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    if(ev.bias>0){ ctx.moveTo(x,y+16); ctx.lineTo(x-7,y+28); ctx.lineTo(x+7,y+28); }
+    else{ ctx.moveTo(x,y-16); ctx.lineTo(x-7,y-28); ctx.lineTo(x+7,y-28); }
+    ctx.closePath(); ctx.fill();
+    const tag = ev.text.includes("CHoCH") ? "CHoCH" : "BOS";
+    const kind = ev.text.startsWith("Swing") ? "Swing " : "";
+    ctx.font = "bold "+(fs-2)+"px "+CHART_FONT;
+    ctx.textAlign = "center";
+    ctx.fillText(kind+tag, x, ev.bias>0 ? y+28+fs : y-28-fs+4);
+    ctx.font = fs+"px "+CHART_FONT;
   });
 
   /* ---- Volume bars (alag hisse mein, halke rang) ---- */
@@ -483,5 +559,6 @@ function attachChartEvents(cv){
 /* Countdown har second tick kare (chart dikh raha ho tabhi redraw) */
 setInterval(()=>{
   if(D && document.querySelector("#cv") &&
-     (activeTab===0 || activeTab===CHART_TAB)) drawChart();
+     (activeTab===HOME_TAB || activeTab===CHART_TAB ||
+      activeTab===OB_CHART_TAB)) drawChart();
 }, 1000);

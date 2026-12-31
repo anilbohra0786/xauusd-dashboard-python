@@ -120,6 +120,13 @@ def smc_analyze(tf, bars):
         "internal_bias": bias["internal"], "swing_bias": bias["swing"],
         "recent": [{"text": t, "time": close_time(bars[i], tf).astimezone(IST).strftime("%d %b %H:%M IST")}
                    for i, t in reversed(events[-12:])],
+        # Order Block Chart ke BOS/CHoCH markers ke liye wahi events,
+        # candle epoch + level + bias ke saath (chart par nishan lagta hai)
+        "events_detail": [
+            {"text": t, "epoch": int(bars[i]["dt"].timestamp()),
+             "level": round(bars[i]["close"], 2),
+             "bias": 1 if "Bullish" in t else -1 if "Bearish" in t else 0}
+            for i, t in events[-24:] if "BOS" in t or "CHoCH" in t],
         "obs": obs, "fvgs": active_fvg, "eq_levels": eq_levels[-6:],
         "range_high": rng_high, "range_low": rng_low,
         "equilibrium": (rng_high + rng_low) / 2,

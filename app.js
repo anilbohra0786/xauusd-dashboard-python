@@ -1,5 +1,8 @@
 "use strict";
 const TABS = [
+  {g:"LIVE BOARD", icon:"🧱", name:"Live Order Block Board", desc:"Har timeframe (3m–1M) ka net score −100..+100 — strongest bullish/bearish ranked"},
+  {g:"LIVE BOARD", icon:"📐", name:"Order Block Chart", desc:"Gold chart OB/FVG zones, EQH/EQL, BOS/CHoCH aur premium/discount ke saath"},
+  {g:"LIVE BOARD", icon:"🩻", name:"Market X-Ray", desc:"Har timeframe ek dot — score vs momentum, session x-ray ke saath"},
   {g:"Overview", icon:"🏠", name:"Home", desc:"Poora market ek nazar mein — price, bias, chart aur saare pages"},
   {g:"Markets", icon:"📈", name:"Chart", desc:"Candlestick chart Supertrend, VWAP, EMA, OB, FVG, Fibonacci aur levels ke saath"},
   {g:"Markets", icon:"🧭", name:"Market View", desc:"Combined bias, entry zone, SL, targets aur risk calculator"},
@@ -12,8 +15,11 @@ const TABS = [
   {g:"Trading", icon:"📒", name:"Orderbook", desc:"Aaj ki closed trades, win rate aur strategy-wise result"},
   {g:"Trading", icon:"🔔", name:"Alerts", desc:"Aaj ke ENTRY aur EXIT alerts, exact format mein"},
 ];
-const NEWS_TAB = 3, CHART_TAB = 1, MARKET_TAB = 2;
-let activeTab = 0, D = null, NEWS = null, chartTf = "15m";
+const BOARD_TAB = 0, OB_CHART_TAB = 1, XRAY_TAB = 2, HOME_TAB = 3,
+      CHART_TAB = 4, MARKET_TAB = 5, NEWS_TAB = 6;
+/* Dashboard Home par hi khulta hai, jaise pehle khulta tha —
+   LIVE BOARD group menu mein sabse aage hai, pehla page nahi. */
+let activeTab = HOME_TAB, D = null, NEWS = null, chartTf = "15m";
 /* Chart overlay haalat — "Indicator / Strategy" select mein tick karke
    har cheez alag on/off hoti hai (rang ka gola + naam wahi dikhta hai).
    Ye global state hai, 10-sec refresh/render par reset nahi hota. */
@@ -114,7 +120,13 @@ function renderTabs(){
   });
   $("#tabs").innerHTML = html;
 }
-window.setTab = i => { activeTab=i; renderTabs(); render(); };
+window.setTab = i => {
+  activeTab=i;
+  /* Order Block Chart par OB/FVG/Levels overlays default on rakho
+     (page par aate hi zones dikhein; tick se band kar sakte ho) */
+  if(i===OB_CHART_TAB){ overlays.ob=true; overlays.fvg=true; overlays.levels=true; }
+  renderTabs(); render();
+};
 window.setTf = tf => { chartTf=tf; render(); };
 window.toggleOv = k => { overlays[k]=!overlays[k]; render(); };
 
@@ -147,7 +159,7 @@ async function loadNews(force=false){
     const r = await fetch("/api/news"+(force?"?force=1":""), {signal:ctl.signal});
     const j = await r.json();
     if(!j.error){ NEWS=j; try{localStorage.setItem("xauusd-news-cache", JSON.stringify(j));}catch(_){}
-      if(activeTab===NEWS_TAB || activeTab===0 || activeTab===MARKET_TAB) render(); }
+      if(activeTab===NEWS_TAB || activeTab===HOME_TAB || activeTab===MARKET_TAB) render(); }
   }catch(e){ if(e.name!=="AbortError" && activeTab===NEWS_TAB) render(); }
 }
 window.manualRefresh = () => {
@@ -234,7 +246,7 @@ function render(){
   /* Candles slider drag ho raha ho to is refresh par page dobara mat
      banao - slider toot jayega. Chart taaza data se ban jayega,
      baaki page agle refresh par update ho jayega. */
-  if(candlesDragging && (activeTab===0 || activeTab===CHART_TAB)){
+  if(candlesDragging && (activeTab===HOME_TAB || activeTab===CHART_TAB || activeTab===OB_CHART_TAB)){
     drawChart(); return;
   }
   /* Risk Calculator mein type karte waqt refresh aaye to focus/cursor bhi
@@ -243,14 +255,197 @@ function render(){
   const focusId = ae && ae.id && ae.id.startsWith("rc_") ? ae.id : null;
   const selStart = focusId && ae.selectionStart!==undefined ? ae.selectionStart : null;
   const selEnd = focusId && ae.selectionEnd!==undefined ? ae.selectionEnd : null;
-  const fns = [vHome,vChart,vMarket,vNews,vIndicators,vSMC,vDemand,vSessions,vPositions,vOrderbook,vAlerts];
+  const fns = [vBoard,vOBChart,vXray,vHome,vChart,vMarket,vNews,vIndicators,vSMC,vDemand,vSessions,vPositions,vOrderbook,vAlerts];
   $("#content").innerHTML = fns[activeTab]();
-  if(activeTab===0 || activeTab===CHART_TAB) drawChart();
+  if(activeTab===HOME_TAB || activeTab===CHART_TAB || activeTab===OB_CHART_TAB) drawChart();
   if(activeTab===MARKET_TAB) initCalc();
   if(focusId){
     const el=document.getElementById(focusId);
     if(el){ el.focus(); try{ el.setSelectionRange(selStart,selEnd); }catch(_){} }
   }
+}
+
+/* ---------- LIVE BOARD: Live Order Block Board ---------- */
+/* XAUUSD ek symbol hai, isliye board timeframe-wise hai (3m–1M).
+   Net score −100..+100 backend (order_block/board.py) se aata hai:
+   Internal ±30 + Swing ±15 + Supertrend ±25 + EMA ±15 + nearest OB ±15.
+   Uper strongest bullish ranked, beech mein neutral/choppy,
+   neeche strongest bearish ranked. Har 10 sec refresh. */
+function boardRow(r, rank){
+  if(r.net===null||r.net===undefined)
+    return `<div class="boardrow"><div class="br-rank">${rank}</div>
+      <div class="br-tf">${esc(r.display_tf)}</div>
+      <div class="br-main"><span class="chip Neutral">Data kam</span>
+      <div class="muted">${esc(r.reason)}</div></div></div>`;
+  const cls = r.direction==="Bullish"?"green":r.direction==="Bearish"?"red":"grey";
+  const pct = Math.max(0, Math.min(100, (r.net+100)/2));
+  const c = r.components||{};
+  return `<div class="boardrow">
+    <div class="br-rank">${rank}</div>
+    <div class="br-tf">${esc(r.display_tf)}</div>
+    <div class="br-score"><span class="br-strength ${cls}">${r.strength}</span>
+      <span class="muted">net ${signed(r.net)}</span>
+      <span class="chip ${r.direction}">${r.direction==="Neutral"?"Neutral/Choppy":r.direction}</span></div>
+    <div class="br-main">
+      <div class="scorebar"><span class="scorezero"></span>
+        <span class="scoremarker ${r.direction}" style="left:${pct}%"></span></div>
+      <div>${esc(r.reason)}</div>
+      <div class="muted">Internal ${signed(c.internal_pts)} · Swing ${signed(c.swing_pts)} ·
+        ST ${signed(c.st_pts)} (${c.st_buy} BUY / ${c.st_sell} SELL, ${c.st_available} setting) ·
+        EMA ${signed(c.ema_pts)} (${c.ema_up} uper / ${c.ema_down} niche) · OB ${signed(c.ob_pts)}
+        ${r.notes&&r.notes.length?" · ⚠ "+esc(r.notes.join(", ")):""}</div>
+    </div>
+    <div class="br-meta"><b>${fmt(r.price)}</b>
+      <div class="muted">last candle<br>${esc(r.last_candle_ist||"—")}</div></div>
+  </div>`;
+}
+function boardSection(title, rows, cls){
+  return `<div class="card"><h2 class="${cls}">${title} (${rows.length})</h2>
+    ${rows.length?rows.map((r,i)=>boardRow(r,i+1)).join("")
+      :'<p class="muted">Abhi is taraf koi timeframe nahi</p>'}</div>`;
+}
+function setupCard(title, r, cls){
+  if(!r) return `<div class="stat"><div class="v grey">—</div><div class="l">${title}: abhi koi nahi</div></div>`;
+  return `<div class="stat setupcard"><div class="l">${title}</div>
+    <div class="v ${cls}">${esc(r.display_tf)} · strength ${r.strength}</div>
+    <div class="muted">net ${signed(r.net)} · ${esc(r.direction)} · price ${fmt(r.price)}</div>
+    <div>${esc(r.reason)}</div>
+    ${r.notes&&r.notes.length?`<div class="muted">⚠ ${esc(r.notes.join(", "))}</div>`:""}</div>`;
+}
+function vBoard(){
+  const b=D.order_block_board;
+  if(!b) return `<div class="card">live data nahi mil raha</div>`;
+  return `<div class="card"><h2>🧱 Live Order Block Board — XAUUSD timeframe-wise</h2>
+    <p class="muted">Har timeframe ka net score −100 (strong bearish) se +100 (strong bullish):
+    ${esc(b.formula)}. Net &gt; +10 Bullish, &lt; −10 Bearish, beech mein Neutral/Choppy.
+    Price ${fmt(D.price)} · Updated ${esc(D.updated_ist)} · har 10 sec refresh</p>
+    <div class="grid">
+      ${setupCard("🏆 Top Bullish Setup", b.top_bullish, "green")}
+      ${setupCard("🏆 Top Bearish Setup", b.top_bearish, "red")}
+      ${stat(b.counts.Bullish,"Bullish timeframes","green")}
+      ${stat(b.counts.Neutral,"Neutral / Choppy","grey")}
+      ${stat(b.counts.Bearish,"Bearish timeframes","red")}
+    </div></div>
+  ${boardSection("🟢 Strongest Bullish", b.bullish, "green")}
+  ${boardSection("⚪ Neutral / Choppy", b.neutral, "grey")}
+  ${boardSection("🔴 Strongest Bearish", b.bearish, "red")}
+  <div class="card"><p class="muted">Score band candle par banta hai; jahan data kam hai
+    (jaise 1M par swing/ST-20) wahan saaf note aata hai, number jhootha nahi banta.
+    Ye analysis hai, final decision aapka — SL zaroor lagao.</p></div>`;
+}
+
+/* ---------- LIVE BOARD: Order Block Chart ---------- */
+/* Wahi TradingView-style chart (chart.js), is page par OB/FVG/Levels
+   overlays default on, saath mein EQH/EQL lines, BOS/CHoCH markers,
+   premium/discount shading aur neeche active OB table.
+   Controls wahi: Timeframe select, Indicator/Strategy select,
+   Candles shown slider — koi button/pill strip nahi. */
+function vOBChart(){
+  const tfs = Object.keys(D.chart);
+  if(!D.chart[chartTf]) chartTf = tfs[0];
+  const c = D.chart[chartTf]||{};
+  const pd = c.premium_discount;
+  const obs = c.ob_table||[];
+  return `<div class="card"><h2>📐 Order Block Chart — XAUUSD ${chartTf}</h2>
+    <p class="muted mb8">Order Block zones boxed (Internal + Swing, Bullish hara / Bearish laal),
+    FVG zones, EQH/EQL liquidity lines, support/resistance levels, BOS/CHoCH markers
+    aur premium/discount shading. Price ${fmt(D.price)} · Updated ${esc(D.updated_ist)}</p>
+    ${chartToolbar(tfs)}
+    <canvas id="cv"></canvas>
+    <div class="muted">drag = pan, wheel/pinch = zoom, double-click = reset ·
+    ${pd?`Range ${fmt(pd.range_low)} – ${fmt(pd.range_high)} · Equilibrium ${fmt(pd.equilibrium)} ·
+    price abhi <b>${esc(pd.zone)}</b> zone mein hai`:""}</div></div>
+  <div class="card"><h2>Active Order Blocks — ${chartTf} (price ke sabse paas pehle)</h2>
+    <div class="tablewrap"><table>
+    <tr><th>Type</th><th>Kind</th><th>Timeframe</th><th>Price Range</th>
+    <th>Distance (pts)</th><th>Distance %</th><th>Status</th><th>Zone Time</th></tr>
+    ${obs.length?obs.map(o=>`<tr>
+      <td class="${o.bias>0?"green":"red"}"><b>${esc(o.type)}</b></td>
+      <td>${esc(o.kind)}</td><td>${esc(o.tf)}</td>
+      <td>${fmt(o.bottom)} – ${fmt(o.top)}</td>
+      <td class="${o.distance_pts>0?"red":"green"}">${signed(o.distance_pts)}</td>
+      <td>${o.distance_pct===null?"—":signed(o.distance_pct)+"%"}</td>
+      <td>${esc(o.status)}</td><td class="muted">${esc(o.time)}</td></tr>`).join("")
+      :'<tr><td colspan="8" class="muted">Is timeframe par koi active order block nahi</td></tr>'}
+    </table></div>
+    <p class="muted">Fresh = price zone mein abhi aaya nahi, Touched = price zone ko chhoo chuka hai.
+    Mitigated/break hue zone active list se hat jate hain, isliye table mein keval zinda zone hain.
+    Distance zone ke beech se hai.</p></div>`;
+}
+
+/* ---------- LIVE BOARD: Market X-Ray ---------- */
+/* Har timeframe ek dot: x = net score −100..+100,
+   y = momentum (pichhli 20 band candles ka price change %).
+   Neeche session x-ray: high/low, range, breakout status, live session. */
+function vXray(){
+  const x=D.market_xray;
+  if(!x) return `<div class="card">live data nahi mil raha</div>`;
+  const dots=x.dots.filter(d=>d.net!==null&&d.momentum_pct!==null);
+  const maxMom=Math.max(0.5,...dots.map(d=>Math.abs(d.momentum_pct)));
+  const W=960,H=520,padL=70,padR=30,padT=34,padB=56;
+  const X=v=>padL+(v+100)/200*(W-padL-padR);
+  const Y=v=>padT+(maxMom-v)/(2*maxMom)*(H-padT-padB);
+  const col=d=>d.direction==="Bullish"?"#3fb950":d.direction==="Bearish"?"#f85149":"#8b95b5";
+  const gridX=[-100,-50,0,50,100].map(v=>
+    `<line x1="${X(v)}" y1="${padT}" x2="${X(v)}" y2="${H-padB}" class="xray-grid${v===0?" zero":""}"/>
+     <text x="${X(v)}" y="${H-padB+24}" class="xray-axis" text-anchor="middle">${v>0?"+"+v:v}</text>`).join("");
+  const gridY=[-maxMom,0,maxMom].map(v=>
+    `<line x1="${padL}" y1="${Y(v)}" x2="${W-padR}" y2="${Y(v)}" class="xray-grid${v===0?" zero":""}"/>
+     <text x="${padL-8}" y="${Y(v)+4}" class="xray-axis" text-anchor="end">${signed(v)}%</text>`).join("");
+  const dotSvg=dots.map(d=>`
+    <circle cx="${X(d.net)}" cy="${Y(d.momentum_pct)}" r="17" fill="${col(d)}" fill-opacity="0.28"
+      stroke="${col(d)}" stroke-width="2.5"/>
+    <text x="${X(d.net)}" y="${Y(d.momentum_pct)+5}" class="xray-dotlabel"
+      text-anchor="middle">${esc(d.display_tf)}</text>
+    <title>${esc(d.display_tf)} · net ${signed(d.net)} · momentum ${signed(d.momentum_pct)}%
+      (${d.momentum_bars} band candle) · ${esc(d.direction)}</title>`).join("");
+  const lead=x.leading, lag=x.lagging;
+  return `<div class="card"><h2>🩻 Market X-Ray — XAUUSD timeframe-wise</h2>
+    <p class="muted">Har dot ek timeframe hai: left–right net score (−100 bearish .. +100 bullish),
+    uper–neeche momentum (pichhli 20 band candles ka price change %; data kam ho to note table mein hai).
+    Price ${fmt(D.price)} · Updated ${esc(D.updated_ist)} · har 10 sec refresh</p>
+    <div class="grid">
+      ${stat(x.counts.Bullish,"Bullish timeframes","green")}
+      ${stat(x.counts.Neutral,"Neutral / Choppy","grey")}
+      ${stat(x.counts.Bearish,"Bearish timeframes","red")}
+      ${stat(lead?esc(lead.display_tf)+" · net "+signed(lead.net):"—","Leading (sabse strong bullish)","green")}
+      ${stat(lag?esc(lag.display_tf)+" · net "+signed(lag.net):"—","Lagging (sabse strong bearish)","red")}
+    </div>
+    <div class="xraywrap"><svg class="xraysvg" viewBox="0 0 ${W} ${H}" role="img"
+      aria-label="Market X-Ray scatter: net score vs momentum">
+      <rect x="${padL}" y="${padT}" width="${X(0)-padL}" height="${H-padT-padB}" fill="rgba(248,81,73,.05)"/>
+      <rect x="${X(0)}" y="${padT}" width="${W-padR-X(0)}" height="${H-padT-padB}" fill="rgba(63,185,80,.05)"/>
+      ${gridX}${gridY}
+      <text x="${padL+6}" y="${padT-12}" class="xray-axis red">◀ Bearish</text>
+      <text x="${W-padR-6}" y="${padT-12}" class="xray-axis green" text-anchor="end">Bullish ▶</text>
+      <text x="${(padL+W-padR)/2}" y="${H-8}" class="xray-axis" text-anchor="middle">Net score</text>
+      <text x="18" y="${H/2}" class="xray-axis" text-anchor="middle"
+        transform="rotate(-90 18 ${H/2})">Momentum % (20 band candle)</text>
+      ${dotSvg}
+    </svg></div>
+    <div class="tablewrap"><table>
+    <tr><th>Timeframe</th><th>Net Score</th><th>Momentum %</th><th>Direction</th><th>Note</th></tr>
+    ${x.dots.map(d=>`<tr><td><b>${esc(d.display_tf)}</b></td>
+      <td>${d.net===null?"—":signed(d.net)}</td>
+      <td class="${d.momentum_pct>0?"green":d.momentum_pct<0?"red":"grey"}">${d.momentum_pct===null?"—":signed(d.momentum_pct)+"%"}</td>
+      <td><span class="chip ${d.direction==="Data kam"?"Neutral":d.direction}">${d.direction==="Neutral"?"Neutral/Choppy":esc(d.direction)}</span></td>
+      <td class="muted">${esc(d.momentum_note||"")}</td></tr>`).join("")}
+    </table></div></div>
+  <div class="card"><h2>🌍 Session X-Ray</h2>
+    <p>${esc(x.flow)}</p>
+    <div class="grid2 mt12">${x.sessions.map(s=>`<div class="card flush">
+      <h2>${s.live?"🟢":"⚪"} ${esc(s.name)} ${s.live?'<span class="chip buy">LIVE</span>':""}</h2>
+      <div class="rowline"><span>Time</span><b>${esc(s.ist_time||"—")}</b></div>
+      <div class="rowline"><span>Session High / Low (${esc(s.instance_label||"")})</span><b>${fmt(s.high)} / ${fmt(s.low)}</b></div>
+      ${s.instance_note?`<div class="muted">⚠ ${esc(s.instance_note)}</div>`:""}
+      <div class="rowline"><span>Range</span><b>${s.range_pts===null?"—":fmt(s.range_pts)+" pts"}</b></div>
+      <div class="rowline"><span>First candle breakout levels</span>
+        <b><span class="green">${fmt(s.first_high)}</span> / <span class="red">${fmt(s.first_low)}</span></b></div>
+      <div class="rowline"><span>Breakout status</span><b>${esc(s.breakout)}</b></div>
+      ${s.live?"":`<div class="rowline"><span>Agla start</span><b>${esc(s.next_start_ist||"—")}</b></div>`}
+    </div>`).join("")}</div>
+    <p class="muted mt10">Breakout status Session strategy ke hisaab se hai (first-candle high/low
+    breakout, aaj ke din mein LONG/SHORT liya ya nahi).</p></div>`;
 }
 
 /* ---------- Home (Overview) ---------- */
@@ -269,8 +464,8 @@ function vHome(){
     </div></div>
   <div class="card"><h2>Kahan jana hai</h2>
     <p class="muted mb12">Dashboard ka har page, ek click door</p>
-    <div class="navcards">${TABS.slice(1).map((t,i)=>`
-      <button class="navcard" onclick="setTab(${i+1})">
+    <div class="navcards">${TABS.map((t,i)=>({t,i})).filter(x=>x.i!==HOME_TAB).map(({t,i})=>`
+      <button class="navcard" onclick="setTab(${i})">
         <div class="nc-icon">${t.icon}</div><div class="nc-name">${t.name}</div>
         <div class="nc-desc">${t.desc}</div><div class="nc-open">Open ${t.name} →</div>
       </button>`).join("")}</div></div>`;
@@ -673,7 +868,7 @@ function vAlerts(){
 try{ const c=localStorage.getItem("xauusd-news-cache"); if(c) NEWS=JSON.parse(c); }catch(_){}
 let resizeT=null;
 window.addEventListener("resize",()=>{ clearTimeout(resizeT);
-  resizeT=setTimeout(()=>{ if((activeTab===0||activeTab===CHART_TAB) && D) drawChart(); },150); });
+  resizeT=setTimeout(()=>{ if((activeTab===HOME_TAB||activeTab===CHART_TAB||activeTab===OB_CHART_TAB) && D) drawChart(); },150); });
 renderTabs();
 loadDashboard();
 loadNews();  // news background preload, cached pehle dikhta hai

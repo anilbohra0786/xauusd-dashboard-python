@@ -15,6 +15,9 @@ from macro.dxy import get_dxy
 from macro.us10y import get_us10y
 from market_view.market_view import build_market_view
 from news.calendar import get_news_warning
+from order_block.board import build_board
+from order_block.chart_data import chart_extras
+from order_block.xray import build_xray
 from sessions.sessions import session_status
 from smc.structure import smc_analyze
 from strategies.common import sl_hit_time
@@ -169,11 +172,13 @@ def build_dashboard():
     alerts = build_alerts(all_trades, all_opens, today)
     # SMC per timeframe
     smc = {}
+    smc_full = {}   # pura SMC result (obs samet) - LIVE BOARD ke liye
     all_obs, all_fvgs = [], []
     for label, iv, factor, mins in TIMEFRAMES:
         if label not in tfs or len(tfs[label]["closed"]) < 12:
             continue
         s = smc_analyze(label, tfs[label]["closed"])
+        smc_full[label] = s
         smc[label] = {k: s[k] for k in ("tf", "internal", "swing", "internal_bias",
                                         "swing_bias", "recent", "range_high", "range_low", "equilibrium")}
         smc[label]["eq_levels"] = [{"name": n, "value": round(v, 2)} for n, v in s["eq_levels"]]
@@ -185,7 +190,11 @@ def build_dashboard():
         if label in chart:
             chart[label]["obs"] = [{"top": round(o["top"], 2), "bottom": round(o["bottom"], 2),
                                     "bias": o["bias"], "kind": o["kind"],
+                                    "status": o.get("status", "Fresh"),
                                     "epoch": int(o["time"].timestamp())} for o in s["obs"][:12]]
+            # Order Block Chart page ke extras: OB table, EQH/EQL,
+            # BOS/CHoCH markers, premium/discount (order_block/chart_data.py)
+            chart[label].update(chart_extras(label, price, s))
             chart[label]["fvgs"] = [{"top": round(f["top"], 2), "bottom": round(f["bottom"], 2),
                                      "bias": f["bias"], "epoch": int(f["time"].timestamp())}
                                     for f in s["fvgs"][-8:]]
@@ -219,6 +228,11 @@ def build_dashboard():
     market_view = build_market_view(price, st_dirs, ema_pos, vwap_pos, smc, tech_counts,
                                     indicators, resistance, support, dxy, us10y, news_warning,
                                     fib)
+    sessions_data = session_status(tfs, all_trades, all_opens)
+    # LIVE BOARD: Live Order Block Board score + Market X-Ray
+    # (order_block/board.py + order_block/xray.py, SMC hisaab smc/ se)
+    board = build_board(tfs, price, smc_full, st_dirs, ema_pos)
+    xray = build_xray(board, tfs, sessions_data)
     # din ka summary (stat cards ke liye): aaj ka open/high/low + kal ka close
     day_summary = None
     if "1d" in tfs and tfs["1d"]["all"]:
@@ -238,7 +252,8 @@ def build_dashboard():
         "smc": smc, "obs": all_obs[:24], "fvgs": all_fvgs[:16],
         "levels": {"resistance": resistance, "support": support},
         "pivots": piv, "fibonacci": fib, "demand_supply": demand_supply,
-        "sessions": session_status(tfs, all_trades, all_opens),
+        "sessions": sessions_data,
+        "order_block_board": board, "market_xray": xray,
         "market_view": market_view,
         "open_positions": open_json, "orderbook": orderbook,
         "alerts": alerts[:300], "alerts_date": today.strftime("%d %b %Y"),

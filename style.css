@@ -341,3 +341,42 @@ canvas#cv.homecv{height:58vh;min-height:430px}
   .newsitem a{font-size:16px}
   .ts-value{font-size:22px}
 }
+
+/* ---------- LIVE BOARD: Order Block Board + Market X-Ray ----------
+   Wahi design tokens/rang jo baaki pages ke hain; Python ka bada
+   font scale waise hi hai (keval Python ke liye, live par nahi). */
+.boardrow{display:flex;gap:16px;align-items:flex-start;padding:14px 6px;
+  border-bottom:1px solid var(--divider)}
+.boardrow:last-child{border-bottom:none}
+.br-rank{flex:0 0 34px;width:34px;height:34px;border-radius:50%;
+  background:var(--pill-bg);border:1px solid var(--control-border);
+  display:flex;align-items:center;justify-content:center;font-weight:800}
+.br-tf{flex:0 0 52px;font-size:20px;font-weight:800;color:var(--gold);padding-top:3px}
+.br-score{flex:0 0 190px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding-top:2px}
+.br-strength{font-size:30px;font-weight:800;line-height:1}
+.br-main{flex:1;min-width:220px}
+.br-meta{flex:0 0 150px;text-align:right}
+.scorebar{position:relative;height:10px;border-radius:999px;margin:6px 0 10px;
+  background:linear-gradient(90deg,var(--red) 0%,#d29922 32%,var(--muted) 50%,#7ee787 72%,var(--green) 100%)}
+.scorezero{position:absolute;left:50%;top:-3px;width:2px;height:16px;background:rgba(255,255,255,.6)}
+.scoremarker{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;
+  background:#fff;border:3px solid var(--bg);transform:translate(-50%,-50%);
+  box-shadow:0 0 0 2px rgba(255,255,255,.55)}
+.setupcard{text-align:left}
+.setupcard .v{font-size:26px}
+.xraywrap{overflow-x:auto;margin:14px 0}
+.xraysvg{width:100%;min-width:640px;height:auto;display:block;
+  background:var(--deep);border:1px solid var(--border-inner);border-radius:var(--radius-box)}
+.xray-grid{stroke:rgba(139,149,181,.16);stroke-width:1}
+.xray-grid.zero{stroke:rgba(196,203,228,.5);stroke-dasharray:5 4}
+.xray-axis{fill:var(--muted);font-size:14px;font-family:var(--font)}
+.xray-axis.red{fill:var(--red);font-weight:700}
+.xray-axis.green{fill:var(--green);font-weight:700}
+.xray-dotlabel{fill:#fff;font-size:13px;font-weight:800;font-family:var(--font)}
+@media(max-width:860px){
+  .boardrow{flex-wrap:wrap;gap:10px}
+  .br-score{flex:1 1 auto}
+  .br-main{flex:1 1 100%;order:5}
+  .br-meta{flex:0 0 auto}
+  .br-strength{font-size:25px}
+}

@@ -3,7 +3,7 @@
 """
 server.py - Sirf entry point: HTTP server start karna, routes aur static files.
 Har cheez apne folder mein hai (core, indicators, supertrend, strategies,
-smc, levels, volume_profile, sessions, market_view, macro, news, dashboard) -
+smc, levels, volume_profile, sessions, market_view, macro, news, order_block, dashboard) -
 konsa folder/file kis kaam ka hai, README.txt mein table hai.
 
 XAUUSD Live Dashboard - localhost version (Anil ke liye)

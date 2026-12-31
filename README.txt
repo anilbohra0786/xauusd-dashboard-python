@@ -5,15 +5,17 @@ YE KYA HAI?
 -----------
 Ye aapke XAUUSD Live Dashboard ka alag Python + HTML project hai.
 Jo dashboard Muse app mein chalta hai, wahi poora dashboard is
-directory mein hai - koi feature chhoota nahi hai. Home page ke saath wahi
-10 pages:
+directory mein hai - koi feature chhoota nahi hai. Kul 14 pages hain.
+Menu mein sabse aage naya LIVE BOARD group hai (teen naye page), uske
+baad purane saare page waise hi hain. Dashboard Home par hi khulta hai:
+LIVE BOARD: Live Order Block Board, Order Block Chart, Market X-Ray
 Home, Chart, Market View, News, Indicators, SMC + Levels,
 Demand/Supply, Sessions, Open Positions,
 Orderbook (keval aaj ki date), Alerts (keval ENTRY/EXIT, aaj ke)
 
 VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
-- Left side dark sidebar: grouped menu (Overview / Markets /
-  Trading) - hosted live dashboard jaisa hi structure, active page highlighted, neeche Live
+- Left side dark sidebar: grouped menu (LIVE BOARD / Overview /
+  Markets / Trading) - hosted live dashboard jaisa hi structure, active page highlighted, neeche Live
   status, price aur Refresh button.
 - Uper gradient hero header: title, chips aur badi price.
 - Uske neeche 6 stat cards: Price (din ka change), Aaj ka
@@ -26,7 +28,8 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
 - Sidebar ke baad content poori chaudai use karta hai,
   beech mein narrow column nahi. Mobile par sidebar uper
   horizontal menu ban jata hai.
-- Saare 10 pages/features pehle jaise hi hain, kuch miss nahi.
+- Purane saare pages/features pehle jaise hi hain, kuch miss nahi;
+  LIVE BOARD ke teen page unke uper jude hain.
 - DESIGN PARITY: poore dashboard ka ek hi design system hai
   (style.css ke uper design tokens): ek hi font
   (system-ui stack - pages, button, input aur chart labels
@@ -35,7 +38,8 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
   panel ke kinare 16px, andar ke box 12px, pill/button
   gol (999px). Home, Chart, Market View, News, Indicators,
   SMC + Levels, Demand/Supply, Sessions, Open Positions,
-  Orderbook aur Alerts - har page yahi card/heading/table/
+  Orderbook, Alerts aur LIVE BOARD ke teen page - har page yahi
+  card/heading/table/
   button style use karta hai, taaki Python wala aur live
   dashboard same-to-same lagein.
 - FONT SIZE (keval Python wala bada hai): Anil ke instruction
@@ -69,6 +73,45 @@ PURANI DIRECTORY SE UPDATE KAR RAHE HO TO:
    se uthane hi nahi deta.)
 
 Har slide mein kya hai:
+- Live Order Block Board (LIVE BOARD): XAUUSD ek symbol hai, isliye
+  board timeframe-wise hai - 3m, 5m, 15m, 30m, 45m, 1h, 4h, 1D, 1W, 1M.
+  Har timeframe ka net score -100..+100 is formula se banta hai:
+  SMC internal bias bullish +30 / bearish -30 / none 0, SMC swing bias
+  +15/-15/0, Supertrend chaaro settings ka consensus
+  (BUY-SELL)/available settings x 25 (data-kam setting ginti mein nahi
+  aati), EMA 9/21/50/200 (price-uper count - niche count)/4 x 15, aur
+  nearest active order block ki proximity (bullish OB paas +15,
+  bearish paas -15, ek hi taraf OB ho to usi taraf 15, koi active OB
+  na ho to 0; doori % mein dikhti hai). Net +10 se uper Bullish, -10
+  se neeche Bearish, beech mein Neutral/Choppy; strength = abs(net)
+  round karke. Uper strongest bullish timeframe ranked list, beech
+  mein neutral/choppy, neeche strongest bearish ranked list - har row
+  mein timeframe, strength score, direction, kaaran (internal/swing
+  bias, ST kitne BUY, EMA kitne uper, nearest OB kitni door), price
+  aur last candle ka IST time. Uper top bullish aur top bearish setup
+  card aur Bullish/Bearish/Neutral count bhi hai. Jahan data kam hai
+  (jaise 1M par swing/ST-20) wahan saaf note aata hai, jhootha number
+  nahi banta. Har 10 second refresh, Updated time ke saath.
+- Order Block Chart (LIVE BOARD): gold chart, timeframe select 3m-1M,
+  Order Block zones boxed (Internal + Swing, Bullish hara / Bearish
+  laal, label ke saath), FVG zones, EQH/EQL liquidity lines,
+  support/resistance important levels, BOS/CHoCH markers aur
+  premium/discount zone shading/label. Neeche active Order Blocks ki
+  table: type, timeframe, price range, price se distance points/%,
+  Fresh ya Touched (mitigated zone active list se hat jate hain).
+  Chart controls wahi hain - Timeframe select, Indicator/Strategy
+  select, Candles shown slider; is page par OB/FVG/Levels overlays
+  default on rehte hain.
+- Market X-Ray (LIVE BOARD): har timeframe ek dot - left-right net
+  score -100 (bearish) se +100 (bullish), uper-neeche momentum =
+  pichhli 20 band candles mein price change % (data kam ho to jitni
+  band candles hain utni, note ke saath). Dot par timeframe label,
+  rang Bullish hara / Bearish laal / Neutral grey. Bullish/Bearish/
+  Neutral count, leading timeframe (sabse strong bullish) aur lagging
+  timeframe (sabse strong bearish). Neeche session x-ray: Tokyo,
+  London, New York, Sydney - har session ka high/low, range points,
+  first-candle breakout status (LONG/SHORT liya ya abhi nahi), abhi
+  live session kaun sa, aur session range ki ranking/flow line.
 - Chart: TradingView style candlestick 3m-1M (3m 5m 15m 30m 45m
   1h 4h 1d 1w 1M) - hari/laal bhari candles, halki grid, right
   side price scale, neeche time scale aur alag hisse mein
@@ -280,6 +323,10 @@ news/                          | News tab
   headlines.py                 |   RSS headlines laana, filter
   impact.py                    |   Gold impact + Hinglish summary
   calendar.py                  |   ForexFactory calendar, warning
+order_block/                   | LIVE BOARD ke teen page ka hisaab
+  board.py                     |   Live Order Block Board score
+  xray.py                      |   Market X-Ray dots + session x-ray
+  chart_data.py                |   Order Block Chart zones/table data
 dashboard/                     | Sab jodna
   dashboard.py                 |   Pura /api/dashboard data banana
 README.txt                     | Ye file
