@@ -40,11 +40,13 @@
              table cell padding 10px 13px, grid gap 12-14px,
              stat card padding 16px 18px, stat value 28px,
              stat row 1380px ke neeche 3 column (overflow na ho).
-             Home/Chart par 9 card ek line mein (6 stat + Trend
+             Sirf Chart par 9 card ek line mein (6 stat + Trend
              State, Last Signal chauda, Open Positions), padding
              13px 14px, value 25px, detail 13px; 1380px ke neeche
              3 column, 600px ke neeche 2 column (Last Signal dono
-             column). Baaki pages par 6 card wali line hi hai.
+             column). Home pehle jaisa hai: 6 card wali line aur
+             chart ke daayein teen side panel. Baaki pages par bhi
+             6 card wali line hi hai.
    SELECT  : chart par keval do select — "Timeframe" aur
              "Indicator / Strategy" (tick on/off, rang ka gola + naam);
              timeframe button / indicator pill pattiyan nahi hain.
@@ -62,8 +64,9 @@
              last-price label countdown ke saath, wheel/pinch zoom +
              drag pan (haalat refresh par bani rehti hai).
              Canvas label 15px desktop / 12px chhoti screen,
-             chart height 68vh (Home 58vh), chart poori chaudaai
-             ka — right side panel nahi hain
+             chart height 68vh (Home 58vh); Chart page par chart
+             poori chaudaai ka — right side panel nahi hain, Home
+             par chart ke daayein teen side panel hain
    MOBILE  : 860px ke neeche sidebar uper menu, body 16px,
              card h2 18px, table 14px, stat value 22px
              (baaki spec wahi)
@@ -139,7 +142,7 @@ body{background:var(--bg);color:var(--text);
 .ts-label{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .ts-value{font-size:28px;font-weight:800;margin:3px 0 2px;word-break:break-word}
 .ts-detail{font-size:14px;color:var(--muted-2)}
-/* Home/Chart: 9 card ek hi line mein (6 stat + Trend State, Last
+/* Sirf Chart: 9 card ek hi line mein (6 stat + Trend State, Last
    Signal, Open Positions). Last Signal chauda hai taaki alert line
    padhi ja sake. Chhoti screen par 3, phir 2 column mein wrap -
    horizontal overflow kabhi nahi. */
@@ -308,11 +311,29 @@ footer{padding:6px 4px 24px;color:var(--faint);font-size:14px;text-align:center}
 .fib-nearest td{background:rgba(240,185,11,.14)}
 
 /* ---------- Chart (poori chaudaai; side panel nahi hain) ----------
-   Trend State, Last Signal aur Open Positions uper wali 9-card
-   line mein hain (statrow-nine, uper dekho). */
+   Chart page par Trend State, Last Signal aur Open Positions
+   uper wali 9-card line mein hain (statrow-nine, uper dekho).
+   Home par ye teen daayein side panel mein hain (neeche dekho). */
 canvas#cv{width:100%;height:max(68vh,calc(100vh - 340px));display:block;
   background:var(--deep);border-radius:var(--radius-box);margin-top:8px}
 canvas#cv.homecv{height:58vh;min-height:430px}
+
+/* ---------- Home: chart + daayein teen side panel (pehle jaisa) ----------
+   Uper 6 stat card ki line hai; 9-card line keval Chart par hai.
+   Chhoti screen par side panel chart ke neeche aa jate hain. */
+.home-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;
+  gap:16px;align-items:start;margin:0 0 16px}
+.home-layout>.card{margin:0;min-width:0}
+.home-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.home-side .sidepanel{margin:0}
+.sidepanel .sp-value{font-size:28px;font-weight:800;line-height:1.2;word-break:break-word}
+.sidepanel .sp-detail{font-size:14px;color:var(--muted-2);margin-top:2px}
+.sidepanel .sp-signal{font-family:ui-monospace,Consolas,monospace;
+  font-size:15px;font-weight:600;line-height:1.45;word-break:break-word}
+.sidepanel .ts-link{font-size:14px;margin-top:8px}
+@media(max-width:1100px){
+  .home-layout{grid-template-columns:minmax(0,1fr)}
+}
 
 /* ---------- Home navigation cards ---------- */
 .navcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}

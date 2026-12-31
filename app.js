@@ -188,12 +188,14 @@ setInterval(()=>{ // Updated age counter
 
 function stat(v,l,cls=""){ return `<div class="stat"><div class="v ${cls}">${v}</div><div class="l">${l}</div></div>`; }
 /* ---------- Uper wale stat cards (hero ke neeche) ----------
-   Home aur Chart par 9 card ek hi line mein hain (Anil, 31 Dec 2026:
-   "inke sat isi line me jod do"): pehle 6 stat card, phir purane
-   right side panel wale teen - Trend State, Last Signal, Open
-   Positions - unke data aur link ke saath. Side panel hat gaye,
-   isliye chart ko poori chaudaai milti hai. Baaki pages par uper
-   wali line 6 card ki hi rehti hai. */
+   Sirf Chart page par 9 card ek hi line mein hain (Anil, 31 Dec 2026:
+   "inke sat isi line me jod do" - ye badlav keval Chart tab ke liye
+   tha): pehle 6 stat card, phir Trend State, Last Signal, Open
+   Positions - unke data aur link ke saath. Chart par side panel
+   nahi hain, isliye chart ko poori chaudaai milti hai.
+   Home pehle jaisa hai: uper 6 card ki line, aur chart ke daayein
+   taraf wahi teen side panel (vHome dekho). Baaki pages par bhi
+   uper wali line 6 card ki hi rehti hai. */
 function topStat(label,value,detail,cls=""){
   return `<div class="topstat ${cls}"><div class="ts-label">${label}</div>
     <div class="ts-value">${value}</div><div class="ts-detail">${detail}</div></div>`;
@@ -207,7 +209,7 @@ function renderStats(){
   const chg = ds && ds.change!==null ? ds.change : null;
   const newsBias = NEWS ? NEWS.overall : "load ho raha hai";
   const newsCls = NEWS ? (NEWS.overall.includes("Bullish")?"good":NEWS.overall.includes("Bearish")?"bad":"") : "";
-  const nine = activeTab===HOME_TAB || activeTab===CHART_TAB;
+  const nine = activeTab===CHART_TAB;
   el.className = nine ? "statrow-nine" : "";
   let html =
     topStat("Price", fmt(D.price),
@@ -572,14 +574,44 @@ function vXray(){
 }
 
 /* ---------- Home (Overview) ---------- */
+/* Home pehle jaisa hai: uper 6 stat card ki line (renderStats),
+   chart baayein aur daayein taraf teen side panel - Trend State,
+   Last Signal, Open Positions - unke data aur link ke saath.
+   9-card wali line keval Chart page par hai, Home par nahi. */
+function homeSidePanels(){
+  const m=D.market_view;
+  const p=D.open_positions||[];
+  const totalPnl=p.reduce((a,x)=>a+x.pnl,0);
+  const longs=p.filter(x=>["BUY","LONG"].includes(x.position)).length;
+  const lastAlert=(D.alerts&&D.alerts.length)?D.alerts[0]:"Aaj abhi koi alert nahi";
+  return `<aside class="home-side">
+    <div class="card sidepanel trendstate"><h2>🧭 Trend State</h2>
+      <div class="sp-value" style="color:${biasInfo(m).color}">${biasInfo(m).label}</div>
+      <div class="sp-detail">Score ${signed(m.score)} / 10 · ATR(15m) ${m.atr15?fmt(m.atr15,1):"—"}</div>
+      <button class="ts-link" onclick="setTab(${MARKET_TAB})">→ Market View kholo</button>
+    </div>
+    <div class="card sidepanel lastsignal"><h2>🔔 Last Signal (Aaj)</h2>
+      <div class="sp-signal">${esc(lastAlert)}</div>
+      <button class="ts-link" onclick="setTab(${ALERTS_TAB})">→ Saare alerts dekho</button>
+    </div>
+    <div class="card sidepanel openpositions"><h2>📂 Open Positions</h2>
+      <div class="sp-value ${pnlCls(totalPnl)}">${signed(totalPnl)} pts</div>
+      <div class="sp-detail">${p.length} open · ${longs} LONG · ${p.length-longs} SHORT · $${signed(totalPnl)} (0.01 lot)</div>
+      <button class="ts-link" onclick="setTab(${POSITIONS_TAB})">→ Positions dekho</button>
+    </div>
+  </aside>`;
+}
 function vHome(){
   const tfs = Object.keys(D.chart);
   if(!D.chart[chartTf]) chartTf = tfs[0];
-  return `<div class="card"><h2>Market abhi — XAUUSD ${chartTf}</h2>
+  return `<div class="home-layout">
+  <div class="card home-chart"><h2>Market abhi — XAUUSD ${chartTf}</h2>
     <p class="muted mb8">Candles Supertrend, VWAP aur EMA ke saath · band candle par signals</p>
     ${chartToolbar(tfs)}
     <canvas id="cv" class="homecv"></canvas>
     <div class="muted">Price ${fmt(D.price)} · drag = pan, wheel/pinch = zoom, double-click = reset · pura chart Chart page par</div>
+  </div>
+  ${homeSidePanels()}
   </div>
   <div class="card"><h2>Kahan jana hai</h2>
     <p class="muted mb12">Dashboard ka har page, ek click door</p>
