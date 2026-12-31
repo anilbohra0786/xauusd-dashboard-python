@@ -22,12 +22,12 @@ _last_good = {"events": None, "at": None}   # aakhri sahi calendar (cache)
 _lock = threading.Lock()
 
 
-def _fetch_feed(attempts=3):
+def _fetch_feed(attempts=2):
     """ForexFactory feed, fail ho to chhote gap ke saath retry."""
     last_err = None
     for attempt in range(attempts):
         try:
-            data = json.loads(http_get(FF_CALENDAR_URL, timeout=9)
+            data = json.loads(http_get(FF_CALENDAR_URL, timeout=7)
                               .decode("utf-8", "replace"))
             if isinstance(data, list) and data:
                 return data

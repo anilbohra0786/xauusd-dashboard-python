@@ -154,7 +154,7 @@ def _is_duplicate(tokens, kept_tokens):
 def parse_feed(name_url):
     name, url = name_url
     try:
-        root = ET.fromstring(http_get(url, timeout=15))
+        root = ET.fromstring(http_get(url, timeout=8))
     except Exception:
         return name, []
     items = []

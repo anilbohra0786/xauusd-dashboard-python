@@ -122,6 +122,7 @@ function chartToolbar(tfs){
   </div>${candleNote}`;
 }
 let dashTimer=null, newsTimer=null, dashAbort=null, newsAbort=null, lastOkAt=0;
+let dashLoading=false, newsLoading=false;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = (v,d=2) => v===null||v===undefined ? "—" : Number(v).toFixed(d);
@@ -147,6 +148,11 @@ window.setObTf = tf => { obTf=tf; render(); };
 window.toggleObLayer = k => { obLayers[k]=!obLayers[k]; render(); };
 
 async function loadDashboard(force=false){
+  /* Ek load chal raha ho to 10-sec tick naya load shuru na kare -
+     request pile-up se page freeze hota tha (31 Dec 2026). Refresh
+     (force) hamesha chalega, purani request abort karke. */
+  if(dashLoading && !force) return;
+  dashLoading=true;
   if(dashAbort) dashAbort.abort();
   const ctl = new AbortController(); dashAbort = ctl;
   try{
@@ -166,9 +172,11 @@ async function loadDashboard(force=false){
     if(ls){ls.textContent="Update ruka hai — dobara try ho raha hai"; ls.className="live stale";}
     $("#updated").textContent = "live data nahi mil raha — internet check karo, dobara try ho raha hai";
     if(!D) $("#content").innerHTML = `<div class="card err">live data nahi mil raha: ${esc(e.message)}<br><span class="muted">Internet connection check karo. Dashboard har 10 second mein dobara try karta hai, ya Refresh dabao.</span></div>`;
-  }
+  }finally{ if(dashAbort===ctl) dashLoading=false; }
 }
 async function loadNews(force=false){
+  if(newsLoading && !force) return;
+  newsLoading=true;
   if(newsAbort) newsAbort.abort();
   const ctl = new AbortController(); newsAbort = ctl;
   try{
@@ -178,6 +186,7 @@ async function loadNews(force=false){
       renderStats();
       if(activeTab===NEWS_TAB || activeTab===HOME_TAB || activeTab===MARKET_TAB) render(); }
   }catch(e){ if(e.name!=="AbortError" && activeTab===NEWS_TAB) render(); }
+  finally{ if(newsAbort===ctl) newsLoading=false; }
 }
 window.manualRefresh = () => {
   // Refresh = hard restart: atki request abort, turant fresh data, interval scratch se
@@ -1026,6 +1035,6 @@ window.addEventListener("resize",()=>{ clearTimeout(resizeT);
     if(activeTab===OB_CHART_TAB) drawOBChart(); },150); });
 renderTabs();
 loadDashboard();
-loadNews();  // news background preload, cached pehle dikhta hai
+setTimeout(()=>loadNews(), 4000);  // news peeche background mein, cached pehle dikhta hai
 dashTimer = setInterval(()=>loadDashboard(false),10000);
 newsTimer = setInterval(()=>loadNews(false),60000);

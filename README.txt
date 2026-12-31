@@ -66,6 +66,15 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
   galti nahi - parity kaam mein Python ka font wapas chhota
   mat karna aur live ka font bada mat karna.
 
+PEHLA LOAD HALKA (31 Dec 2026 fix, v30):
+- Pehle load par dashboard data pehle aata hai, news peeche
+  background mein aati hai - page pehle khul jata hai.
+- Ek hi data-build ek samay par keval ek baar chalta hai
+  (preload aur browser dono ek saath wahi kaam nahi karte),
+  isliye "This page isn't responding" wala freeze nahi aana chahiye.
+- Slow source ke timeout bhi halke hain; koi source slow ho to
+  baaki data rukta nahi, agle 10-sec refresh mein aa jata hai.
+
 1d DATA CACHE (naya fix):
 - 1d (daily) candles din mein ek baar badalte hain, isliye 1d
   history 1 ghante cache mein rehti hai. Har 10-second refresh

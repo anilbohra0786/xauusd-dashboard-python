@@ -104,8 +104,19 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json({"error": f"live data nahi mil raha: {e}"}, status=502)
 
 def main():
-    threading.Thread(target=lambda: cached_swr("dashboard", 5, build_dashboard), daemon=True).start()
-    threading.Thread(target=lambda: cached_swr("news", 55, build_news), daemon=True).start()
+    def _preload():
+        # Pehle keval dashboard (page ka data), phir news background mein.
+        # Dono ek saath chalane se pehla load bhaari ho jata tha aur
+        # browser "page isn't responding" dikha deta tha (31 Dec 2026).
+        try:
+            cached_swr("dashboard", 5, build_dashboard)
+        except Exception:
+            pass
+        try:
+            cached_swr("news", 55, build_news)
+        except Exception:
+            pass
+    threading.Thread(target=_preload, daemon=True).start()
     server = QuietHTTPServer(("127.0.0.1", PORT), Handler)
     print("=" * 56)
     print("  XAUUSD Live Dashboard chal gaya hai!")

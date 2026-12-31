@@ -35,7 +35,7 @@ def http_get(url, timeout=12):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
-def fetch_bars(symbol, interval, timeout=15, attempts=3):
+def fetch_bars(symbol, interval, timeout=9, attempts=2):
     url = f"{BIQUOTE_API}/{symbol}/ohlc?interval={interval}&limit=600"
     last_err = None
     for attempt in range(attempts):
@@ -73,7 +73,7 @@ def _copy_bars(bars):
 
 def _fetch_daily():
     # Slow source ke liye zyada timeout + ek retry
-    return fetch_bars("XAUUSD", "1d", timeout=25, attempts=2)
+    return fetch_bars("XAUUSD", "1d", timeout=14, attempts=2)
 
 def get_daily_bars():
     now = time.time()
