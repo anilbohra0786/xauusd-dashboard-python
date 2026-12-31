@@ -5,7 +5,7 @@ from indicators.vwap import vwap_series
 from strategies.common import sl_hit_time
 
 
-def vwap_trades(tf, bars, bars1m=None):
+def vwap_trades(tf, bars, sub_bars=None):
     """VWAP Reversal: entry rules + trailing SL, exit SL/reversal par."""
     trades, opens = [], []
     vw = vwap_series(bars)
@@ -15,12 +15,12 @@ def vwap_trades(tf, bars, bars1m=None):
         if pos == 1 and b["low"] <= sl:
             trades.append({"strategy": "VWAP", "tf": tf, "direction": 1, "entry": entry,
                            "entry_time": entry_time, "exit": sl,
-                           "exit_time": sl_hit_time(bars1m, b, tf, 1, sl), "reason": "Trailing SL"})
+                           "exit_time": sl_hit_time(sub_bars, b, tf, 1, sl), "reason": "Trailing SL"})
             pos = 0
         elif pos == -1 and b["high"] >= sl:
             trades.append({"strategy": "VWAP", "tf": tf, "direction": -1, "entry": entry,
                            "entry_time": entry_time, "exit": sl,
-                           "exit_time": sl_hit_time(bars1m, b, tf, -1, sl), "reason": "Trailing SL"})
+                           "exit_time": sl_hit_time(sub_bars, b, tf, -1, sl), "reason": "Trailing SL"})
             pos = 0
         elif pos == 1 and b["close"] > hi_ref:
             hi_ref = b["high"]; sl = max(sl, pb["low"])

@@ -1,24 +1,62 @@
 # -*- coding: utf-8 -*-
 # news/impact.py - Khabar ka gold impact (Strong Bullish se Strong Bearish) aur ek line ki Hinglish summary.
+import re
 
 # Dollar wale shabd sirf US dollar ke saath: "Canadian Dollar falls" jaisi
 # headline USD weakness nahi hai, use Bullish ginna galat tha (30 Dec audit).
+# Isliye dusri currency ke dollar wale hisse classify se pehle hata dete hain.
+_OTHER_DOLLAR = re.compile(
+    r"\b(canadian|australian|new zealand|nz|singapore|hong kong|taiwan)\s+dollar\b")
+
 BULLISH_WORDS = ["rate cut", "dovish", "weak us dollar", "us dollar falls",
                  "us dollar slips", "us dollar weakens", "dollar index falls",
-                 "dollar index slips", "gold rises", "gold gains", "gold climbs",
+                 "dollar index slips", "dollar falls", "dollar slips",
+                 "dollar weakens", "dollar drops", "dollar slides",
+                 "dollar retreats", "dollar softens", "softer usd", "soft usd",
+                 "usd falls", "usd slips", "usd weakens", "greenback falls",
+                 "greenback slips", "gold rises", "gold gains", "gold climbs",
                  "gold surges", "gold supported", "gold jumps", "safe haven",
-                 "safe-haven", "escalation", "attack", "missile", "tension", "invasion"]
+                 "safe-haven", "escalation", "missile", "invasion",
+                 "airstrike", "air strike"]
 BEARISH_WORDS = ["rate hike", "hike bets", "hawkish", "strong us dollar",
                  "us dollar rises", "us dollar gains", "us dollar extends rally",
                  "dollar index rises", "us dollar firm", "usd firm",
-                 "boost usd", "boosts usd", "usd strong", "gold falls", "gold drops",
+                 "boost usd", "boosts usd", "usd strong", "dollar rally",
+                 "dollar rallies", "dollar rises", "dollar gains",
+                 "dollar strengthens", "dollar surges", "dollar climbs",
+                 "dollar jumps", "usd rally", "usd rallies", "usd rises",
+                 "usd gains", "usd strengthens", "greenback rally",
+                 "greenback rallies", "greenback rises", "king dollar",
+                 "bullish usd", "bullish dollar", "gold falls", "gold drops",
                  "gold weakens", "gold slips", "gold depressed", "depressed near",
                  "yields rise", "yield rises", "elevated yields", "ceasefire", "peace deal"]
 
+# Badi geopolitical escalation: jagah + hamle wala shabd dono saath hon tabhi
+# Bullish - "attack"/"strike"/"war" akele se nahi (cyber-attack, labour
+# strike jaisi khabar gold ke liye bullish nahi hai).
+_ESCALATION_PLACES = ("iran", "hormuz", "israel", "ukraine", "russia",
+                      "taiwan", "red sea", "gaza", "lebanon", "north korea",
+                      "strait")
+_ESCALATION_ACTS = ("strike", "strikes", "attack", "attacks", "missile",
+                    "mines", "mining", "mine", "blockade", "invasion",
+                    "invades", "bomb", "bombing", "nuclear", "escalation",
+                    "retaliation", "retaliates", "war")
+
+
+def _clean(title):
+    return _OTHER_DOLLAR.sub("othercurrency", title.lower())
+
+
 def classify(title):
-    t = title.lower()
+    t = _clean(title)
     bull = sum(1 for w in BULLISH_WORDS if w in t)
     bear = sum(1 for w in BEARISH_WORDS if w in t)
+    # Iran strikes / Hormuz mines jaisi escalation: jagah + hamla dono
+    if (any(p in t for p in _ESCALATION_PLACES)
+            and any(re.search(r"\b" + a + r"\b", t) for a in _ESCALATION_ACTS)):
+        bull += 1
+        if "hormuz" in t or "missile" in t or "invasion" in t:
+            bull += 1   # Hormuz band / missile / invasion = badi escalation
     if bull - bear >= 2:
         return "Strong Bullish"
     if bear - bull >= 2:
@@ -40,7 +78,8 @@ def news_summary(title, impact):
         return "Fed hike ki ummeed se USD/yields uper ja sakte hain, gold ke liye bearish hai."
     if any(w in t for w in ("rate cut", "dovish")):
         return "Rate-cut ki ummeed se USD/yields par dabav aayega, gold ko support milega."
-    if any(w in t for w in ("strong dollar", "dollar rises", "dollar gains", "dxy", "dollar index")):
+    if any(w in t for w in ("strong dollar", "dollar rises", "dollar gains", "dollar rally",
+                            "dollar rallies", "king dollar", "bullish usd", "dxy", "dollar index")):
         return "Mazboot dollar gold par dabav daalta hai, upside limited reh sakti hai."
     if any(w in t for w in ("weak dollar", "dollar falls", "dollar slips", "dollar weakens", "softer usd", "soft usd")):
         return "Dollar soft hone se gold ko support milta hai."

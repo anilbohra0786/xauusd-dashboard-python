@@ -31,7 +31,7 @@ CHART_CANDLES = 500     # chart par kam se kam itni candle ka data
 
 
 def build_dashboard():
-    tfs, price, errors, bars1m, chart_tfs = load_all()
+    tfs, price, errors, sub_bars, chart_tfs = load_all()
     now_ist = datetime.now(IST)
     today = now_ist.date()
     indicators = {}
@@ -147,11 +147,11 @@ def build_dashboard():
             all_trades += t; all_opens += o
     for label in ("3m", "5m", "15m"):
         if label in tfs:
-            t, o = session_trades(label, tfs[label]["closed"], bars1m)
+            t, o = session_trades(label, tfs[label]["closed"], sub_bars)
             all_trades += t; all_opens += o
     for label in ("3m", "5m", "15m", "30m", "45m"):
         if label in tfs:
-            t, o = vwap_trades(label, tfs[label]["closed"], bars1m)
+            t, o = vwap_trades(label, tfs[label]["closed"], sub_bars)
             all_trades += t; all_opens += o
     # Session/VWAP exit LIVE hai: forming candle mein SL hit ho to abhi exit
     still_open = []
@@ -162,7 +162,7 @@ def build_dashboard():
                                                   (o["direction"] < 0 and forming["high"] >= o["sl"])):
                 all_trades.append({"strategy": o["strategy"], "tf": o["tf"], "direction": o["direction"],
                                    "entry": o["entry"], "entry_time": o["entry_time"], "exit": o["sl"],
-                                   "exit_time": sl_hit_time(bars1m, forming, o["tf"], o["direction"], o["sl"]),
+                                   "exit_time": sl_hit_time(sub_bars, forming, o["tf"], o["direction"], o["sl"]),
                                    "reason": "Trailing SL (live)"})
                 continue
         still_open.append(o)

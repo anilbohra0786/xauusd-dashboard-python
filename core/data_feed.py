@@ -209,6 +209,16 @@ def load_all():
     # file mein bhi judti hain), phir unse timeframe bars banao.
     # Kisi interval ka fetch fail ho jaye to bhi purani jama history
     # se chart dikhta rahega.
-    chart_tfs = _build_tfs(merge_history(raw))
-    bars1m = raw.get("1m") if isinstance(raw.get("1m"), list) else []
-    return tfs, price, errors, bars1m, chart_tfs
+    merged = merge_history(raw)
+    chart_tfs = _build_tfs(merged)
+    # Session/VWAP EXIT ka asal SL-hit minute dhoondhne ke liye sub-bars:
+    # jama history wale 1m (biquote par taaza 1m keval ~5 ghante ka hai,
+    # history se ~30 ghante tak banta hai) + 5m/15m fallback, taaki aaj
+    # ke purane EXIT bhi candle-close time par na giren.
+    sub_bars = {}
+    for res, iv in ((1, "1m"), (5, "5m"), (15, "15m")):
+        bars = merged.get(iv)
+        if not bars and isinstance(raw.get(iv), list):
+            bars = raw[iv]
+        sub_bars[res] = bars or []
+    return tfs, price, errors, sub_bars, chart_tfs

@@ -929,11 +929,12 @@ function vNews(){
     ${NEWS.overall_summary?`<p>${esc(NEWS.overall_summary)}</p>`:""}
     <p class="muted">${NEWS.sources_ok}/${NEWS.sources_total} sources se data aaya · Updated ${esc(NEWS.updated_ist)} · har 60 sec refresh
     <span class="toggle"><button onclick="retryNews()">↻ News Retry</button></span></p></div>
-  <div class="card"><h2>📅 ForexFactory USD Red-Folder Calendar</h2>
+  <div class="card"><h2>📅 ForexFactory USD Calendar (Red-Folder + khaas events)</h2>
+    ${NEWS.calendar_note?`<p class="muted">${esc(NEWS.calendar_note)}</p>`:""}
     ${NEWS.calendar.length?NEWS.calendar.map(e=>`<div class="rowline">
-      <span><b>${esc(e.title)}</b><br><span class="muted">${esc(e.time_ist)}</span></span>
+      <span><b>${esc(e.title)}</b> <span class="chip ${e.impact==="High"?"Bearish":"Neutral"}">${e.impact==="High"?"🔴 Red-Folder":esc(e.impact||"-")+" impact"}</span><br><span class="muted">${esc(e.time_ist)}</span></span>
       <span>Forecast ${esc(e.forecast)} · Previous ${esc(e.previous)}</span></div>`).join("")
-      :'<p class="muted">Agle 3-4 din mein koi USD red-folder event nahi hai.</p>'}</div>
+      :'<p class="muted">Agle 3-4 din mein koi khaas USD event nahi hai.</p>'}</div>
   <div class="card"><h2>Gold Headlines</h2>
     ${NEWS.headlines.length?NEWS.headlines.map(h=>`<div class="newsitem">
       <span class="chip ${impCls[h.impact]}">${dot[h.impact]} ${esc(h.impact)}</span>

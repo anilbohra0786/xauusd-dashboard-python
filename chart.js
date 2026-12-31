@@ -161,6 +161,79 @@ function drawChart(){
   ctx.font = fs+"px "+CHART_FONT;
   ctx.textBaseline = "middle";
 
+  /* ---- Label de-overlap ----
+     Level/OB/FVG/Fib/EQ/SR label seedhe nahi bante: queue mein jate
+     hain, phir flushLabels() takrane wale label ko uper-neeche sarak
+     kar alag karta hai (asal level par chhoti connector line ke saath),
+     taaki "Round 25" aur "Kal High" jaise paas-paas level ek dusre par
+     na chadhein. Uper-left OHLC legend ki jagah bhi khaali rakhi jati hai. */
+  const labelJobs = [];
+  const queueLabel = (txt, x, y, color, align, bold)=>{
+    ctx.font = (bold?"bold ":"")+fs+"px "+CHART_FONT;
+    const tw = ctx.measureText(txt).width;
+    ctx.font = fs+"px "+CHART_FONT;
+    let x1 = align==="right" ? x-tw : align==="center" ? x-tw/2 : x;
+    x1 = Math.max(2, Math.min(plotW-tw-2, x1));
+    labelJobs.push({txt, x1, x2:x1+tw, y, trueY:y, color, bold:!!bold,
+                    h:fs+6});
+  };
+  const flushLabels = ()=>{
+    if(!labelJobs.length) return;
+    const hasIndLine = OVERLAY_DEFS.some(d=>overlays[d.k] &&
+      d.k!=="ob" && d.k!=="fvg" && d.k!=="levels" && d.k!=="fib");
+    const legendH = hasIndLine ? fs*2+18 : fs+14;
+    const placed = [{x1:6, x2:Math.min(plotW-8, fs*32),
+                     y:6+legendH/2, h:legendH}];
+    const xOverlap = (a,b)=> a.x1 < b.x2+4 && a.x2 > b.x1-4;
+    labelJobs.sort((a,b)=>a.y-b.y);
+    labelJobs.forEach(j=>{
+      j.y = Math.max(j.h/2+2, Math.min(priceH-j.h/2-2, j.y));
+      let moved = true;
+      while(moved){
+        moved = false;
+        for(const p of placed){
+          if(xOverlap(j,p) && Math.abs(j.y-p.y) < (j.h+p.h)/2+2){
+            j.y = p.y + (j.h+p.h)/2 + 2;
+            moved = true;
+          }
+        }
+      }
+      placed.push(j);
+    });
+    /* Neeche jagah khatam ho to peeche se uper ki taraf sarakao */
+    for(let i=labelJobs.length-1;i>=0;i--){
+      const j = labelJobs[i];
+      if(j.y > priceH-j.h/2-2) j.y = priceH-j.h/2-2;
+      let moved = true;
+      while(moved){
+        moved = false;
+        for(let k=i+1;k<labelJobs.length;k++){
+          const p = labelJobs[k];
+          if(xOverlap(j,p) && j.y > p.y-(j.h+p.h)/2-2 && j.y < p.y){
+            j.y = p.y - (j.h+p.h)/2 - 2;
+            moved = true;
+          }
+        }
+      }
+      j.y = Math.max(j.h/2+2, j.y);
+    }
+    labelJobs.forEach(j=>{
+      if(Math.abs(j.y-j.trueY) > 2){
+        ctx.strokeStyle = "rgba(196,203,228,.45)"; ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(j.x1+2, j.y); ctx.lineTo(j.x1+2, j.trueY);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(11,16,36,.78)";
+      ctx.fillRect(j.x1-4, j.y-j.h/2, (j.x2-j.x1)+8, j.h);
+      ctx.font = (j.bold?"bold ":"")+fs+"px "+CHART_FONT;
+      ctx.fillStyle = j.color; ctx.textAlign = "left";
+      ctx.fillText(j.txt, j.x1, j.y);
+      ctx.font = fs+"px "+CHART_FONT;
+    });
+    labelJobs.length = 0;
+  };
+
   /* ---- Grid + right price scale ---- */
   const step = niceStep(mx-mn, Math.max(4, Math.round(priceH/64)));
   const dec = step>=1 ? 0 : step>=0.1 ? 1 : 2;
@@ -205,13 +278,12 @@ function drawChart(){
     ctx.strokeStyle = "rgba(240,185,11,.65)"; ctx.setLineDash([7,5]);
     ctx.beginPath(); ctx.moveTo(0,yEq); ctx.lineTo(plotW,yEq); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(248,81,73,.95)";
-    ctx.fillText("PREMIUM", plotW-8, Math.max(fs, yEq-fs));
-    ctx.fillStyle = "rgba(63,185,80,.95)";
-    ctx.fillText("DISCOUNT", plotW-8, Math.min(priceH-fs, yEq+fs));
-    ctx.fillStyle = COL.gold; ctx.textAlign = "left";
-    ctx.fillText("Equilibrium "+fmt(pd.equilibrium), 8, yEq-fs*0.8);
+    queueLabel("PREMIUM", plotW-8, Math.max(fs, yEq-fs),
+               "rgba(248,81,73,.95)", "right");
+    queueLabel("DISCOUNT", plotW-8, Math.min(priceH-fs, yEq+fs),
+               "rgba(63,185,80,.95)", "right");
+    queueLabel("Equilibrium "+fmt(pd.equilibrium), 8, yEq-fs*0.8,
+               COL.gold, "left");
   }
 
   /* ---- Zones: Order Blocks / FVG ---- */
@@ -228,8 +300,8 @@ function drawChart(){
     ctx.strokeStyle = color.replace(/\.[0-9]+\)$/, ".55)");
     ctx.strokeRect(Math.max(0,x1), y1, Math.min(plotW,x2)-Math.max(0,x1),
                    Math.max(2,y2-y1));
-    ctx.fillStyle = COL.text; ctx.textAlign = "left";
-    if(x1+4 < plotW-40) ctx.fillText(label, Math.max(4,x1+4), y1+fs*0.75);
+    if(x1+4 < plotW-40)
+      queueLabel(label, Math.max(4,x1+4), y1+fs*0.75, COL.text, "left");
   };
   if(overlays.ob && c.obs) c.obs.forEach(o=>zone(o,
     o.bias>0?"rgba(63,185,80,.20)":"rgba(248,81,73,.20)",
@@ -257,14 +329,8 @@ function drawChart(){
       ctx.strokeStyle = l.color; ctx.lineWidth = l.nearest?2.2:1.3;
       ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
       ctx.lineWidth = 1;
-      const txt = "Fib "+l.label+" — "+fmt(l.value);
-      ctx.font = (l.nearest?"bold ":"")+fs+"px "+CHART_FONT;
-      const tw = ctx.measureText(txt).width;
-      ctx.fillStyle = "rgba(11,16,36,.78)";
-      ctx.fillRect(plotW-tw-10, y-fs-4, tw+8, fs+6);
-      ctx.fillStyle = l.color; ctx.textAlign = "left";
-      ctx.fillText(txt, plotW-tw-6, y-fs/2-1);
-      ctx.font = fs+"px "+CHART_FONT;
+      queueLabel("Fib "+l.label+" — "+fmt(l.value), plotW-6, y-fs/2-1,
+                 l.color, "right", l.nearest);
     });
   }
 
@@ -275,12 +341,7 @@ function drawChart(){
     ctx.strokeStyle = "rgba(240,185,11,.45)"; ctx.setLineDash([3,4]);
     ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
     ctx.setLineDash([]);
-    const txt = l.name+" "+fmt(l.value);
-    const tw = ctx.measureText(txt).width;
-    ctx.fillStyle = "rgba(11,16,36,.78)";
-    ctx.fillRect(2, y-fs-4, tw+8, fs+6);
-    ctx.fillStyle = COL.gold; ctx.textAlign = "left";
-    ctx.fillText(txt, 6, y-fs/2-1);
+    queueLabel(l.name+" "+fmt(l.value), 6, y-fs/2-1, COL.gold, "left");
   });
 
   /* ---- EQH/EQL liquidity lines + nearest support/resistance
@@ -292,8 +353,7 @@ function drawChart(){
     ctx.strokeStyle = col; ctx.setLineDash([2,4]);
     ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = col; ctx.textAlign = "left";
-    ctx.fillText(e.name+" "+fmt(e.value), 8, y-fs*0.8);
+    queueLabel(e.name+" "+fmt(e.value), 8, y-fs*0.8, col, "left");
   });
   if(onOBChart && overlays.levels && D.levels){
     const sr = [...(D.levels.resistance||[]).slice(0,3).map(l=>({...l,sr:"Resistance"})),
@@ -305,9 +365,8 @@ function drawChart(){
       ctx.setLineDash([9,5]);
       ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(plotW,y); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = l.sr==="Resistance" ? COL.down : COL.up;
-      ctx.textAlign = "right";
-      ctx.fillText(l.sr+" "+fmt(l.value), plotW-8, y-fs*0.8);
+      queueLabel(l.sr+" "+fmt(l.value), plotW-8, y-fs*0.8,
+                 l.sr==="Resistance" ? COL.down : COL.up, "right");
     });
   }
 
@@ -338,6 +397,9 @@ function drawChart(){
     if(d.k==="ob"||d.k==="fvg"||d.k==="levels"||d.k==="fib") return;
     line(series(d.k), d.color, d.k==="vwap"?1.8:d.k.startsWith("st_")?1.4:1.1);
   });
+
+  /* Queue wale label ab banao - takraav sarak kar alag, candle/line ke uper */
+  flushLabels();
 
   /* ---- BOS/CHoCH markers (keval Order Block Chart page) ----
      Event wali candle par teer (arrow) + chhota label. */

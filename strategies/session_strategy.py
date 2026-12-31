@@ -6,7 +6,7 @@ from sessions.sessions import in_session
 from strategies.common import sl_hit_time
 
 
-def session_trades(tf, bars, bars1m=None):
+def session_trades(tf, bars, sub_bars=None):
     """Forex Sessions: first candle H/L breakout, max 1 long + 1 short, trailing SL."""
     trades, opens = [], []
     for name, start, end in SESSIONS:
@@ -22,7 +22,7 @@ def session_trades(tf, bars, bars1m=None):
                 if b["low"] <= trail:
                     trades.append({"strategy": f"{name} Session", "tf": tf, "direction": 1,
                                    "entry": entry, "entry_time": entry_time,
-                                   "exit": trail, "exit_time": sl_hit_time(bars1m, b, tf, 1, trail), "reason": "Trailing SL"})
+                                   "exit": trail, "exit_time": sl_hit_time(sub_bars, b, tf, 1, trail), "reason": "Trailing SL"})
                     pos = 0
                 elif b["close"] > hi_ref:
                     hi_ref = b["high"]
@@ -32,7 +32,7 @@ def session_trades(tf, bars, bars1m=None):
                 if b["high"] >= trail:
                     trades.append({"strategy": f"{name} Session", "tf": tf, "direction": -1,
                                    "entry": entry, "entry_time": entry_time,
-                                   "exit": trail, "exit_time": sl_hit_time(bars1m, b, tf, -1, trail), "reason": "Trailing SL"})
+                                   "exit": trail, "exit_time": sl_hit_time(sub_bars, b, tf, -1, trail), "reason": "Trailing SL"})
                     pos = 0
                 elif b["close"] < lo_ref:
                     lo_ref = b["low"]
