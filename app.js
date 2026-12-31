@@ -1,7 +1,7 @@
 "use strict";
 const TABS = [
   {g:"LIVE BOARD", icon:"🧱", name:"Live Order Block Board", desc:"Har timeframe (3m–1M) ka net score −100..+100 — strongest bullish/bearish ranked"},
-  {g:"LIVE BOARD", icon:"📐", name:"Order Block Chart", desc:"Gold chart OB/FVG zones, EQH/EQL, BOS/CHoCH aur premium/discount ke saath"},
+  {g:"LIVE BOARD", icon:"📐", name:"Order Block Chart", desc:"SMC zones chart — OB, FVG, EQH/EQL liquidity, BOS/CHoCH, premium/discount (main Chart se alag)"},
   {g:"LIVE BOARD", icon:"🩻", name:"Market X-Ray", desc:"Har timeframe ek dot — score vs momentum, session x-ray ke saath"},
   {g:"Overview", icon:"🏠", name:"Home", desc:"Poora market ek nazar mein — price, bias, chart aur saare pages"},
   {g:"Markets", icon:"📈", name:"Chart", desc:"Candlestick chart Supertrend, VWAP, EMA, OB, FVG, Fibonacci aur levels ke saath"},
@@ -20,6 +20,12 @@ const BOARD_TAB = 0, OB_CHART_TAB = 1, XRAY_TAB = 2, HOME_TAB = 3,
 /* Dashboard Home par hi khulta hai, jaise pehle khulta tha —
    LIVE BOARD group menu mein sabse aage hai, pehla page nahi. */
 let activeTab = HOME_TAB, D = null, NEWS = null, chartTf = "15m";
+/* Order Block Chart page ki APNI haalat - main chart (chartTf /
+   overlays / candlesShown) se bilkul alag, taaki dono page ek
+   doosre ko na badlein. Screenshot jaisa 1h se shuru; chaaro tick
+   default on. 10-sec refresh/render par reset nahi hoti. */
+let obTf = "1h";
+const obLayers = {ob:true, fvg:true, liq:true, sr:true};
 /* Chart overlay haalat — "Indicator / Strategy" select mein tick karke
    har cheez alag on/off hoti hai (rang ka gola + naam wahi dikhta hai).
    Ye global state hai, 10-sec refresh/render par reset nahi hota. */
@@ -122,13 +128,13 @@ function renderTabs(){
 }
 window.setTab = i => {
   activeTab=i;
-  /* Order Block Chart par OB/FVG/Levels overlays default on rakho
-     (page par aate hi zones dikhein; tick se band kar sakte ho) */
-  if(i===OB_CHART_TAB){ overlays.ob=true; overlays.fvg=true; overlays.levels=true; }
   renderTabs(); render();
 };
 window.setTf = tf => { chartTf=tf; render(); };
 window.toggleOv = k => { overlays[k]=!overlays[k]; render(); };
+/* Order Block Chart ke apne controls (main chart se alag state) */
+window.setObTf = tf => { obTf=tf; render(); };
+window.toggleObLayer = k => { obLayers[k]=!obLayers[k]; render(); };
 
 async function loadDashboard(force=false){
   if(dashAbort) dashAbort.abort();
@@ -246,7 +252,7 @@ function render(){
   /* Candles slider drag ho raha ho to is refresh par page dobara mat
      banao - slider toot jayega. Chart taaza data se ban jayega,
      baaki page agle refresh par update ho jayega. */
-  if(candlesDragging && (activeTab===HOME_TAB || activeTab===CHART_TAB || activeTab===OB_CHART_TAB)){
+  if(candlesDragging && (activeTab===HOME_TAB || activeTab===CHART_TAB)){
     drawChart(); return;
   }
   /* Risk Calculator mein type karte waqt refresh aaye to focus/cursor bhi
@@ -257,7 +263,8 @@ function render(){
   const selEnd = focusId && ae.selectionEnd!==undefined ? ae.selectionEnd : null;
   const fns = [vBoard,vOBChart,vXray,vHome,vChart,vMarket,vNews,vIndicators,vSMC,vDemand,vSessions,vPositions,vOrderbook,vAlerts];
   $("#content").innerHTML = fns[activeTab]();
-  if(activeTab===HOME_TAB || activeTab===CHART_TAB || activeTab===OB_CHART_TAB) drawChart();
+  if(activeTab===HOME_TAB || activeTab===CHART_TAB) drawChart();
+  if(activeTab===OB_CHART_TAB) drawOBChart();
   if(activeTab===MARKET_TAB) initCalc();
   if(focusId){
     const el=document.getElementById(focusId);
@@ -335,42 +342,144 @@ function vBoard(){
 }
 
 /* ---------- LIVE BOARD: Order Block Chart ---------- */
-/* Wahi TradingView-style chart (chart.js), is page par OB/FVG/Levels
-   overlays default on, saath mein EQH/EQL lines, BOS/CHoCH markers,
-   premium/discount shading aur neeche active OB table.
-   Controls wahi: Timeframe select, Indicator/Strategy select,
-   Candles shown slider — koi button/pill strip nahi. */
+/* Ye page main Chart page se BILKUL ALAG hai (Anil, 31 Dec 2026:
+   "jo main chart h vo alag rkho dono ko same bna rhe ho aap",
+   "jo bhi change krna h vo orderblock chart me krna").
+   Main Chart TradingView tarz ka hai (Indicator/Strategy select,
+   Candles shown slider, crosshair, volume); ye page Indian Market
+   Desk ke OB Chart screenshot jaisa hai - keval SMC zones:
+   controls panel (symbol fix, timeframe span ke saath, chaar tick),
+   chaar bade card, zones wala chart (alag obchart.js), zinda zones
+   table aur important levels. Is page ki haalat (obTf/obLayers)
+   main chart ki haalat se alag hai, 10-sec refresh par bani rehti
+   hai. Data backend ke ob_chart hisse se aata hai
+   (order_block/chart_data.py). */
+function obTrendCls(bias){ return bias>0?"green":bias<0?"red":"grey"; }
+function obZoneDist(z){
+  if(z.inside) return `price zone ke andar hai (${signed(z.distance_pct)}% · ${signed(z.distance_pts)} pts beech se)`;
+  return `${signed(z.distance_pct)}% (${signed(z.distance_pts)} pts ${z.distance_pts>0?"uper":"niche"})`;
+}
 function vOBChart(){
   const tfs = Object.keys(D.chart);
-  if(!D.chart[chartTf]) chartTf = tfs[0];
-  const c = D.chart[chartTf]||{};
-  const pd = c.premium_discount;
-  const obs = c.ob_table||[];
-  return `<div class="card"><h2>📐 Order Block Chart — XAUUSD ${chartTf}</h2>
-    <p class="muted mb8">Order Block zones boxed (Internal + Swing, Bullish hara / Bearish laal),
-    FVG zones, EQH/EQL liquidity lines, support/resistance levels, BOS/CHoCH markers
-    aur premium/discount shading. Price ${fmt(D.price)} · Updated ${esc(D.updated_ist)}</p>
-    ${chartToolbar(tfs)}
-    <canvas id="cv"></canvas>
-    <div class="muted">drag = pan, wheel/pinch = zoom, double-click = reset ·
-    ${pd?`Range ${fmt(pd.range_low)} – ${fmt(pd.range_high)} · Equilibrium ${fmt(pd.equilibrium)} ·
-    price abhi <b>${esc(pd.zone)}</b> zone mein hai`:""}</div></div>
-  <div class="card"><h2>Active Order Blocks — ${chartTf} (price ke sabse paas pehle)</h2>
-    <div class="tablewrap"><table>
-    <tr><th>Type</th><th>Kind</th><th>Timeframe</th><th>Price Range</th>
-    <th>Distance (pts)</th><th>Distance %</th><th>Status</th><th>Zone Time</th></tr>
-    ${obs.length?obs.map(o=>`<tr>
-      <td class="${o.bias>0?"green":"red"}"><b>${esc(o.type)}</b></td>
-      <td>${esc(o.kind)}</td><td>${esc(o.tf)}</td>
-      <td>${fmt(o.bottom)} – ${fmt(o.top)}</td>
-      <td class="${o.distance_pts>0?"red":"green"}">${signed(o.distance_pts)}</td>
-      <td>${o.distance_pct===null?"—":signed(o.distance_pct)+"%"}</td>
-      <td>${esc(o.status)}</td><td class="muted">${esc(o.time)}</td></tr>`).join("")
-      :'<tr><td colspan="8" class="muted">Is timeframe par koi active order block nahi</td></tr>'}
-    </table></div>
-    <p class="muted">Fresh = price zone mein abhi aaya nahi, Touched = price zone ko chhoo chuka hai.
-    Mitigated/break hue zone active list se hat jate hain, isliye table mein keval zinda zone hain.
-    Distance zone ke beech se hai.</p></div>`;
+  if(!D.chart[obTf] || !D.chart[obTf].ob_chart) obTf = tfs.includes("1h") ? "1h" : tfs[0];
+  const c = D.chart[obTf]||{};
+  const ob = c.ob_chart;
+  if(!ob) return `<div class="card">live data nahi mil raha</div>`;
+  const st = ob.structure, pd = ob.premium_discount;
+  const lb = ob.last_break, nb = ob.nearest_ob;
+  const pdCls = pd.zone==="Premium"?"red":pd.zone==="Discount"?"green":"gold";
+  const tick = (key,label)=>`<label class="ob-tick">
+      <input type="checkbox" ${obLayers[key]?"checked":""}
+        onchange="toggleObLayer('${key}')"> ${label}</label>`;
+  const card = (label,big,bigCls,detail,sub)=>`<div class="ob-card">
+      <div class="ob-card-label">${label}</div>
+      <div class="ob-card-big ${bigCls}">${big}</div>
+      <div class="ob-card-detail">${detail}</div>
+      ${sub?`<div class="muted">${sub}</div>`:""}</div>`;
+  return `<div class="card"><h2>📐 Order Block Chart — SMC Zones</h2>
+    <p class="muted">Bullish/Bearish order block zone, FVG, liquidity EQH/EQL
+    jahan stop-loss jama hote hain, support/resistance aur BOS/CHoCH —
+    hisaab asal band candle se banta hai. Zone bade khariddaar/bikwaal ke
+    nishaan wali jagah hai, pakki guarantee nahi. Ye page main Chart page
+    se alag hai: yahan keval SMC zones hain.</p>
+    <div class="ob-controls">
+      <div class="ct-field"><span>Symbol</span>
+        <div class="ob-symbol">XAUUSD · Spot Gold</div></div>
+      <label class="ct-field"><span>Timeframe</span>
+        <select class="ct-select ob-tf-select" aria-label="Order Block Chart timeframe"
+          onchange="setObTf(this.value)">
+          ${tfs.map(tf=>{ const o=D.chart[tf].ob_chart;
+            return `<option value="${tf}" ${tf===obTf?"selected":""}>${o?esc(o.display_tf)+" · "+esc(o.span_label):tf}</option>`; }).join("")}
+        </select></label>
+      <div class="ct-field"><span>Chart par dikhao</span>
+        <div class="ob-ticks">
+          ${tick("ob","Order Blocks")}
+          ${tick("fvg","FVG")}
+          ${tick("liq","Liquidity EQH/EQL")}
+          ${tick("sr","Support/Resistance")}
+        </div></div>
+    </div></div>
+  <div class="ob-cards">
+    ${card(`STRUCTURE TREND · ${esc(ob.display_tf)}`, st.trend, obTrendCls(st.bias),
+      `Price <b>${fmt(D.price)}</b> · aakhri band candle ${esc(ob.last_closed_ist||"—")}`,
+      `${esc(st.source)} · Internal ${esc(st.internal)} · Swing ${esc(st.swing)}${ob.swing_data_kam?" · ⚠ swing (50) ke liye data kam hai":""}`)}
+    ${card("AAKHRI BOS / CHOCH",
+      lb?`${lb.kind} · ${lb.direction}`:"Abhi koi break nahi",
+      lb?obTrendCls(lb.bias):"grey",
+      lb?`${esc(lb.scope)} structure · ${esc(lb.time)}`:"Is timeframe par abhi BOS/CHoCH nahi bana",
+      lb?`Band candle ka close ${fmt(lb.level)}`:"Data aur aane par break yahan dikhega")}
+    ${card("PREMIUM / DISCOUNT", pd.zone, pdCls,
+      `Dealing range ${fmt(pd.range_low)} – ${fmt(pd.range_high)}`,
+      `Price range ke ${fmt(pd.pct,1)}% par hai · beech ka level (Equilibrium) ${fmt(pd.equilibrium)}`)}
+    ${card("SABSE PAAS KA ORDER BLOCK",
+      nb?nb.label:"Koi zinda OB nahi",
+      nb?obTrendCls(nb.bias):"grey",
+      nb?`Range ${fmt(nb.bottom)} – ${fmt(nb.top)} · ${esc(nb.kind)}`:"Is timeframe par abhi koi active order block nahi",
+      nb?`Doori ${obZoneDist(nb)} · ${esc(nb.status)}`:"")}
+  </div>
+  <div class="card">
+    <div class="ob-chart-head">
+      <div><b>XAUUSD · ${esc(ob.display_tf)}</b> · ${ob.candle_count} candles
+        (chart mein aakhri ${ob.shown_count})</div>
+      <div class="muted">Aakhri close <b>${fmt(ob.last_close)}</b></div>
+    </div>
+    <canvas id="obcv"></canvas>
+    <div class="ob-note">
+      <p><b>Data ki seema:</b> ${esc(ob.display_tf)} par kul ${ob.candle_count} candles
+      milti hain (${esc(ob.span_label)} ka data${ob.first_candle_ist?", pehli candle "+esc(ob.first_candle_ist):""});
+      zone/structure ka hisaab ${ob.closed_count} band candles par hai.
+      ${obTf==="1w"||obTf==="1M"?"Ye timeframe daily (1D) bars jodkar banta hai. ":""}
+      ${ob.swing_data_kam?"Swing (50) structure ke liye band candles kam hain, isliye internal structure hi bharosemand hai. ":""}
+      Is page par EMA/Supertrend/VWAP jaisi cheez nahi hai — wo main Chart
+      page par hai, ye page keval SMC zones ke liye hai.</p>
+      <p><b>Samjho:</b> Bullish OB = bullish BOS/CHoCH se pehle ki aakhri down
+      candle wala zone (demand), Bearish OB iska ulta (supply). FVG = teen
+      candle ke beech ka khaali gap jo aksar bharne aata hai. EQH/EQL =
+      barabar high/low jahan liquidity (stop-loss) jama hoti hai. Premium
+      mein buy mehenga padta hai, discount mein sasta — zone + discount +
+      bullish structure teeno milein to setup saaf hota hai.</p>
+    </div></div>
+  <div class="grid2">
+    <div class="card flush"><h2>Zinda zones (toote hue hataye gaye)</h2>
+      <div class="tablewrap"><table>
+      <tr><th>Zone</th><th>Range</th><th>Price se doori</th><th>Haalat</th></tr>
+      ${ob.zones.length?ob.zones.map(z=>`<tr>
+        <td class="${obTrendCls(z.bias)}"><b>${esc(z.label)}${z.status==="Tested"?" · Tested":""}</b>
+          <br><span class="muted">${esc(z.kind)}</span></td>
+        <td>${fmt(z.bottom)} – ${fmt(z.top)}</td>
+        <td>${obZoneDist(z)}</td>
+        <td>${esc(z.status)}<br><span class="muted">${esc(z.time||"—")}</span></td></tr>`).join("")
+        :'<tr><td colspan="4" class="muted">Is timeframe par abhi koi zinda OB/FVG zone nahi</td></tr>'}
+      </table></div>
+      <p class="muted mt8">Mitigated/toote hue zone is list mein nahi aate.
+      Doori zone ke beech se hai.${ob.zones_total>ob.zones.length?
+        ` Kul ${ob.zones_total} zinda zone hain, price ke sabse paas ke ${ob.zones.length} dikh rahe hain.`:""}</p></div>
+    <div class="card flush"><h2>Important levels — ${esc(ob.display_tf)}</h2>
+      <div class="rowline"><span>Resistance (swing high)</span>
+        <b class="red">${fmt(ob.levels.resistance.value)}
+        <span class="muted">(${signed(ob.levels.resistance.distance_pts)} pts)</span></b></div>
+      <div class="rowline"><span>Support (swing low)</span>
+        <b class="green">${fmt(ob.levels.support.value)}
+        <span class="muted">(${signed(ob.levels.support.distance_pts)} pts)</span></b></div>
+      <div class="rowline"><span>EQH liquidity (uper)</span>
+        <b>${ob.eqh_above?fmt(ob.eqh_above.value)+` <span class="muted">(${signed(ob.eqh_above.distance_pts)} pts)</span>`:'<span class="muted">uper koi EQH nahi mila</span>'}</b></div>
+      <div class="rowline"><span>EQL liquidity (neeche)</span>
+        <b>${ob.eql_below?fmt(ob.eql_below.value)+` <span class="muted">(${signed(ob.eql_below.distance_pts)} pts)</span>`:'<span class="muted">neeche koi EQL nahi mila</span>'}</b></div>
+      <div class="rowline"><span>Dealing range (pichhli ${pd.range_candles} band candle)</span>
+        <b>${fmt(pd.range_low)} – ${fmt(pd.range_high)}</b></div>
+      <div class="rowline"><span>Equilibrium (beech ka level)</span>
+        <b class="gold">${fmt(pd.equilibrium)}</b></div>
+      <h3>Haal ke structure break</h3>
+      ${ob.recent_breaks.length?ob.recent_breaks.map(b=>`<div class="rowline">
+        <span class="${obTrendCls(b.bias)}"><b>${esc(b.kind)} · ${esc(b.direction)}</b>
+        <span class="muted">${esc(b.scope)}</span></span>
+        <span><b>${fmt(b.level)}</b> <span class="muted">${esc(b.time)}</span></span></div>`).join("")
+        :'<p class="muted">Abhi koi BOS/CHoCH break nahi bana</p>'}
+    </div>
+  </div>
+  <div class="card"><p class="muted">Source: biquote spot XAUUSD candles ·
+    Taaza: ${esc(D.updated_ist)} · Zone par entry lene se pehle confirmation
+    candle aur SL zone ke doosri taraf rakho — faisla tumhara.</p></div>`;
 }
 
 /* ---------- LIVE BOARD: Market X-Ray ---------- */
@@ -868,7 +977,9 @@ function vAlerts(){
 try{ const c=localStorage.getItem("xauusd-news-cache"); if(c) NEWS=JSON.parse(c); }catch(_){}
 let resizeT=null;
 window.addEventListener("resize",()=>{ clearTimeout(resizeT);
-  resizeT=setTimeout(()=>{ if((activeTab===HOME_TAB||activeTab===CHART_TAB||activeTab===OB_CHART_TAB) && D) drawChart(); },150); });
+  resizeT=setTimeout(()=>{ if(!D) return;
+    if(activeTab===HOME_TAB||activeTab===CHART_TAB) drawChart();
+    if(activeTab===OB_CHART_TAB) drawOBChart(); },150); });
 renderTabs();
 loadDashboard();
 loadNews();  // news background preload, cached pehle dikhta hai

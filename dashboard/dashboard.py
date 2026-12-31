@@ -192,9 +192,16 @@ def build_dashboard():
                                     "bias": o["bias"], "kind": o["kind"],
                                     "status": o.get("status", "Fresh"),
                                     "epoch": int(o["time"].timestamp())} for o in s["obs"][:12]]
-            # Order Block Chart page ke extras: OB table, EQH/EQL,
-            # BOS/CHoCH markers, premium/discount (order_block/chart_data.py)
-            chart[label].update(chart_extras(label, price, s))
+            # Order Block Chart page ke extras: structure trend,
+            # aakhri BOS/CHoCH, premium/discount, zinda zones,
+            # EQH/EQL liquidity, important levels
+            # (order_block/chart_data.py). Band candles hisaab ke
+            # liye, chart candles count/span ke liye jati hain.
+            chart_bars = (chart_tfs[label]["all"][-CHART_CANDLES:]
+                          if label in chart_tfs else [])
+            chart[label].update(chart_extras(
+                label, price, s,
+                bars=tfs[label]["closed"], chart_bars=chart_bars))
             chart[label]["fvgs"] = [{"top": round(f["top"], 2), "bottom": round(f["bottom"], 2),
                                      "bias": f["bias"], "epoch": int(f["time"].timestamp())}
                                     for f in s["fvgs"][-8:]]

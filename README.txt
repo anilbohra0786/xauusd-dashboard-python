@@ -92,16 +92,40 @@ Har slide mein kya hai:
   card aur Bullish/Bearish/Neutral count bhi hai. Jahan data kam hai
   (jaise 1M par swing/ST-20) wahan saaf note aata hai, jhootha number
   nahi banta. Har 10 second refresh, Updated time ke saath.
-- Order Block Chart (LIVE BOARD): gold chart, timeframe select 3m-1M,
-  Order Block zones boxed (Internal + Swing, Bullish hara / Bearish
-  laal, label ke saath), FVG zones, EQH/EQL liquidity lines,
-  support/resistance important levels, BOS/CHoCH markers aur
-  premium/discount zone shading/label. Neeche active Order Blocks ki
-  table: type, timeframe, price range, price se distance points/%,
-  Fresh ya Touched (mitigated zone active list se hat jate hain).
-  Chart controls wahi hain - Timeframe select, Indicator/Strategy
-  select, Candles shown slider; is page par OB/FVG/Levels overlays
-  default on rehte hain.
+- Order Block Chart (LIVE BOARD): ye page main Chart page se BILKUL
+  ALAG hai (31 Dec 2026) - main Chart TradingView tarz ka hai, ye
+  page Indian Market Desk ke OB Chart jaisa keval SMC zones wala
+  hai. Uper title "Order Block Chart - SMC Zones" aur controls
+  panel: Symbol fix "XAUUSD - Spot Gold" (khoj/select nahi),
+  Timeframe select 3m-1M har option ke saath asal data span
+  (jaise "15m - ~2.2 din", "1h - ~12.6 din", "1D - ~1.6 saal";
+  span asal candle count/samay se banta hai), aur chaar tick -
+  Order Blocks, FVG, Liquidity EQH/EQL, Support/Resistance
+  (chaaro default on, band karne se wo layer chart se hat jati
+  hai). Is page par Indicator/Strategy select aur Candles shown
+  slider NAHI hai. Neeche chaar bade card ek row mein: Structure
+  Trend (timeframe, BULLISH/BEARISH/NEUTRAL, price, aakhri band
+  candle ka IST samay), Aakhri BOS/CHoCH (disha, IST samay, band
+  candle ka close), Premium/Discount (dealing range, price range
+  ke kitne % par, beech ka Equilibrium level), Sabse Paas Ka
+  Order Block (range, doori % aur points mein, Fresh/Tested).
+  Chart par aakhri 120 candles (jitni hain utni), PREMIUM uper
+  laal-ish, DISCOUNT neeche hara, beech mein equilibrium dotted
+  line, BOS/CHoCH label candle par, EQH/EQL liquidity dashed line
+  label ke saath, OB/FVG zone boxed label ke saath (Bullish OB
+  hara, Bearish OB laal, FVG alag halka rang), right price label,
+  neeche IST samay. Chart ke neeche data ki seema (asal candle
+  count/span; 1W/1M daily bars se bante hain; swing data kam ho
+  to saaf note) aur zones ki samjhaya hua note hai. Uske neeche
+  do panel: "Zinda zones (toote hue hataye gaye)" table (zone,
+  range, price se doori %/points, Fresh/Tested + IST samay;
+  mitigated/toote zone list mein nahi aate) aur "Important
+  levels" (resistance swing high, support swing low, EQH uper,
+  EQL neeche, dealing range) ke saath haal ke 6 structure break.
+  Is page ki timeframe/tick haalat main chart se alag hai aur
+  10-second refresh par reset nahi hoti. Iska chart alag
+  obchart.js file mein banta hai, taaki main Chart page par koi
+  asar na pade.
 - Market X-Ray (LIVE BOARD): har timeframe ek dot - left-right net
   score -100 (bearish) se +100 (bullish), uper-neeche momentum =
   pichhli 20 band candles mein price change % (data kam ho to jitni
@@ -274,7 +298,8 @@ Folder/File                    | Kis kaam ka hai
 server.py                      | Sirf entry point: server start,
                                | routes, static files
 start.bat                      | Double-click chalane wali file
-index.html / app.js / chart.js / style.css| Page, slides ka code, TradingView-style chart, design
+index.html / app.js / chart.js / style.css| Page, slides ka code, TradingView-style chart (main Chart), design
+obchart.js                    |   Order Block Chart page ka alag SMC zones chart
 core/                          | Buniyaadi cheezein
   config.py                    |   Settings: port, timeframes, URLs
   cache.py                     |   Cache-first system (fast poll)
@@ -326,7 +351,7 @@ news/                          | News tab
 order_block/                   | LIVE BOARD ke teen page ka hisaab
   board.py                     |   Live Order Block Board score
   xray.py                      |   Market X-Ray dots + session x-ray
-  chart_data.py                |   Order Block Chart zones/table data
+  chart_data.py                |   Order Block Chart ka data (trend, zones, levels)
 dashboard/                     | Sab jodna
   dashboard.py                 |   Pura /api/dashboard data banana
 README.txt                     | Ye file
