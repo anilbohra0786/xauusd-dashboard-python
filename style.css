@@ -1,6 +1,6 @@
 /* XAUUSD Live Dashboard — Mission Control layout (v16)
    Photo example jaisa: left sidebar, gradient hero, stat cards,
-   chart + right side panels, dark navy theme.
+   chart poori chaudaai ka, dark navy theme.
    Content sidebar ke baad poori chaudai use karta hai. */
 /* =====================================================================
    REFERENCE DESIGN SPEC (v16) — Python aur live dashboard DONO isi se
@@ -39,7 +39,12 @@
    SPACING : card padding 22px 24px, card ke neeche 16px gap,
              table cell padding 10px 13px, grid gap 12-14px,
              stat card padding 16px 18px, stat value 28px,
-             stat row 1380px ke neeche 3 column (overflow na ho)
+             stat row 1380px ke neeche 3 column (overflow na ho).
+             Home/Chart par 9 card ek line mein (6 stat + Trend
+             State, Last Signal chauda, Open Positions), padding
+             13px 14px, value 25px, detail 13px; 1380px ke neeche
+             3 column, 600px ke neeche 2 column (Last Signal dono
+             column). Baaki pages par 6 card wali line hi hai.
    SELECT  : chart par keval do select — "Timeframe" aur
              "Indicator / Strategy" (tick on/off, rang ka gola + naam);
              timeframe button / indicator pill pattiyan nahi hain.
@@ -57,8 +62,8 @@
              last-price label countdown ke saath, wheel/pinch zoom +
              drag pan (haalat refresh par bani rehti hai).
              Canvas label 15px desktop / 12px chhoti screen,
-             chart height 68vh (Home 58vh) — pattiyan hatne ki jagah,
-             side panel 330px chauda
+             chart height 68vh (Home 58vh), chart poori chaudaai
+             ka — right side panel nahi hain
    MOBILE  : 860px ke neeche sidebar uper menu, body 16px,
              card h2 18px, table 14px, stat value 22px
              (baaki spec wahi)
@@ -134,6 +139,29 @@ body{background:var(--bg);color:var(--text);
 .ts-label{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .ts-value{font-size:28px;font-weight:800;margin:3px 0 2px;word-break:break-word}
 .ts-detail{font-size:14px;color:var(--muted-2)}
+/* Home/Chart: 9 card ek hi line mein (6 stat + Trend State, Last
+   Signal, Open Positions). Last Signal chauda hai taaki alert line
+   padhi ja sake. Chhoti screen par 3, phir 2 column mein wrap -
+   horizontal overflow kabhi nahi. */
+#statrow.statrow-nine{grid-template-columns:repeat(6,minmax(0,1fr))
+  minmax(0,1.15fr) minmax(0,1.7fr) minmax(0,1.25fr);gap:10px}
+#statrow.statrow-nine .topstat{padding:13px 14px;min-width:0}
+#statrow.statrow-nine .ts-value{font-size:25px;line-height:1.2}
+#statrow.statrow-nine .ts-detail{font-size:13px;line-height:1.45}
+.topstat.trendstate{border-left-color:#7c5cd6}
+.topstat.trendstate.good{border-left-color:var(--green)}
+.topstat.trendstate.bad{border-left-color:var(--red)}
+.topstat.lastsignal .ts-value{font-family:ui-monospace,Consolas,monospace;
+  font-size:15px;font-weight:600;line-height:1.45}
+.ts-link{display:block;margin-top:6px;padding:0;border:none;background:none;
+  color:var(--blue);font:inherit;font-size:13px;font-weight:700;
+  cursor:pointer;text-align:left}
+.ts-link:hover{text-decoration:underline}
+@media(max-width:1380px){
+  #statrow.statrow-nine{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){
+  #statrow.statrow-nine{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #statrow.statrow-nine .topstat.lastsignal{grid-column:span 2}}
 
 /* ---------- Panels (saare tabs) ---------- */
 main{width:100%}
@@ -279,16 +307,9 @@ footer{padding:6px 4px 24px;color:var(--faint);font-size:14px;text-align:center}
 .grouprow td{background:var(--inner);color:var(--gold)}
 .fib-nearest td{background:rgba(240,185,11,.14)}
 
-/* ---------- Chart + right side panels ---------- */
-.chartlayout{display:flex;gap:16px;align-items:stretch}
-.chartmain{flex:1;min-width:0}
-.chartside{flex:0 0 330px;display:flex;flex-direction:column;gap:12px}
-.sidepanel{border-radius:var(--radius-panel);padding:16px;border:1px solid var(--border-inner);border-left:4px solid #7c5cd6;
-  background:linear-gradient(140deg,#1a2048,#10162e)}
-.sidepanel:nth-child(2){border-left-color:var(--gold)}
-.sidepanel:nth-child(3){border-left-color:var(--green)}
-.sp-label{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
-.sp-big{font-size:29px;font-weight:800;margin:4px 0}
+/* ---------- Chart (poori chaudaai; side panel nahi hain) ----------
+   Trend State, Last Signal aur Open Positions uper wali 9-card
+   line mein hain (statrow-nine, uper dekho). */
 canvas#cv{width:100%;height:max(68vh,calc(100vh - 340px));display:block;
   background:var(--deep);border-radius:var(--radius-box);margin-top:8px}
 canvas#cv.homecv{height:58vh;min-height:430px}
@@ -325,8 +346,6 @@ canvas#cv.homecv{height:58vh;min-height:430px}
   #hero{padding:16px}
   #hero h1{font-size:23px}
   #price{font-size:33px}
-  .chartlayout{flex-direction:column}
-  .chartside{flex:none}
   canvas#cv{height:60vh;min-height:430px}
   canvas#cv.homecv{height:52vh;min-height:370px}
   .card{padding:14px}

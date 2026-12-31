@@ -20,13 +20,18 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
   Markets / Trading), Home sabse uper - hosted live dashboard jaisa hi structure, active page highlighted, neeche Live
   status, price aur Refresh button.
 - Uper gradient hero header: title, chips aur badi price.
-- Uske neeche 6 stat cards: Price (din ka change), Aaj ka
+- Uske neeche stat cards ki line: Price (din ka change), Aaj ka
   Range, Market Bias, Open PnL, News Bias, DXY.
-- Home page pehle khulta hai: chart + right side panels
-  (Trend State, Last Signal, Open Positions) aur neeche har
-  page ke bade navigation cards.
-- Chart page par bhi right side wahi 3 panels, chart ke
-  neeche tick-volume bars.
+- Home aur Chart page par usi line mein teen card aur jude hain -
+  Trend State, Last Signal, Open Positions (kul 9 card ek line
+  mein, unke link ke saath). Right side panel nahi hain, isliye
+  chart poori chaudaai ka hai. Baaki pages par 6 card wali line
+  hi hai. Chhoti screen par card 3, phir 2 column mein wrap
+  ho jate hain.
+- Home page pehle khulta hai: poori chaudaai ka chart aur neeche
+  har page ke bade navigation cards.
+- Chart page par bhi poori chaudaai ka chart, neeche
+  tick-volume bars.
 - Sidebar ke baad content poori chaudai use karta hai,
   beech mein narrow column nahi. Mobile par sidebar uper
   horizontal menu ban jata hai.

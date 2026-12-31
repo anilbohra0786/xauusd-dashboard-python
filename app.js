@@ -16,7 +16,8 @@ const TABS = [
   {g:"Trading", icon:"🔔", name:"Alerts", desc:"Aaj ke ENTRY aur EXIT alerts, exact format mein"},
 ];
 const HOME_TAB = 0, BOARD_TAB = 1, OB_CHART_TAB = 2, XRAY_TAB = 3,
-      CHART_TAB = 4, MARKET_TAB = 5, NEWS_TAB = 6;
+      CHART_TAB = 4, MARKET_TAB = 5, NEWS_TAB = 6,
+      POSITIONS_TAB = 11, ALERTS_TAB = 13;
 /* Home tab menu mein sabse uper hai (Anil ka order) aur
    dashboard Home par hi khulta hai, jaise pehle khulta tha.
    Uske baad LIVE BOARD group, phir baaki group waise hi. */
@@ -129,7 +130,7 @@ function renderTabs(){
 }
 window.setTab = i => {
   activeTab=i;
-  renderTabs(); render();
+  renderTabs(); renderStats(); render();
 };
 window.setTf = tf => { chartTf=tf; render(); };
 window.toggleOv = k => { overlays[k]=!overlays[k]; render(); };
@@ -166,6 +167,7 @@ async function loadNews(force=false){
     const r = await fetch("/api/news"+(force?"?force=1":""), {signal:ctl.signal});
     const j = await r.json();
     if(!j.error){ NEWS=j; try{localStorage.setItem("xauusd-news-cache", JSON.stringify(j));}catch(_){}
+      renderStats();
       if(activeTab===NEWS_TAB || activeTab===HOME_TAB || activeTab===MARKET_TAB) render(); }
   }catch(e){ if(e.name!=="AbortError" && activeTab===NEWS_TAB) render(); }
 }
@@ -185,7 +187,13 @@ setInterval(()=>{ // Updated age counter
 },1000);
 
 function stat(v,l,cls=""){ return `<div class="stat"><div class="v ${cls}">${v}</div><div class="l">${l}</div></div>`; }
-/* ---------- Uper wale stat cards (hero ke neeche) ---------- */
+/* ---------- Uper wale stat cards (hero ke neeche) ----------
+   Home aur Chart par 9 card ek hi line mein hain (Anil, 31 Dec 2026:
+   "inke sat isi line me jod do"): pehle 6 stat card, phir purane
+   right side panel wale teen - Trend State, Last Signal, Open
+   Positions - unke data aur link ke saath. Side panel hat gaye,
+   isliye chart ko poori chaudaai milti hai. Baaki pages par uper
+   wali line 6 card ki hi rehti hai. */
 function topStat(label,value,detail,cls=""){
   return `<div class="topstat ${cls}"><div class="ts-label">${label}</div>
     <div class="ts-value">${value}</div><div class="ts-detail">${detail}</div></div>`;
@@ -199,7 +207,9 @@ function renderStats(){
   const chg = ds && ds.change!==null ? ds.change : null;
   const newsBias = NEWS ? NEWS.overall : "load ho raha hai";
   const newsCls = NEWS ? (NEWS.overall.includes("Bullish")?"good":NEWS.overall.includes("Bearish")?"bad":"") : "";
-  el.innerHTML =
+  const nine = activeTab===HOME_TAB || activeTab===CHART_TAB;
+  el.className = nine ? "statrow-nine" : "";
+  let html =
     topStat("Price", fmt(D.price),
       chg===null?"din ka change —":`<span class="${pnlCls(chg)}">${signed(chg)} (${signed(ds.change_pct)}%) aaj</span>`,
       chg===null?"":chg>=0?"good":"bad") +
@@ -212,25 +222,28 @@ function renderStats(){
       `${p.length} open · ${longs} LONG · ${p.length-longs} SHORT · $${signed(totalPnl)} (0.01 lot)`,
       totalPnl>=0?"good":"bad") +
     topStat("News Bias", newsBias,
-      NEWS?"overall impact · News page dekho":"News page kholo","") +
+      NEWS?"overall impact · News page dekho":"News page kholo",newsCls) +
     topStat("DXY", m.dxy?fmt(m.dxy.value):"—",
       m.dxy?`<span class="${m.dxy.change_pct>=0?"red":"green"}">${signed(m.dxy.change_pct)}%</span> · uper = gold par pressure`:"live data nahi",
       m.dxy?(m.dxy.change_pct>=0?"bad":"good"):"");
-}
-/* ---------- Chart/Home ke right side panels ---------- */
-function sidePanels(){
-  const m=D.market_view, p=D.open_positions||[];
-  const totalPnl=p.reduce((a,x)=>a+x.pnl,0);
-  const longs=p.filter(x=>["BUY","LONG"].includes(x.position)).length;
-  const lastAlert=(D.alerts&&D.alerts.length)?D.alerts[0]:"Aaj abhi koi alert nahi";
-  return `<div class="sidepanel"><div class="sp-label">🧭 TREND STATE</div>
-      <div class="sp-big" style="color:${biasInfo(m).color}">${biasInfo(m).label} <span class="muted">score ${signed(m.score)} / 10</span></div>
-      <div class="muted">${esc((m.reasons&&m.reasons[0])||"")}</div></div>
-    <div class="sidepanel"><div class="sp-label">🔔 LAST SIGNAL</div>
-      <div class="alertline flush">${esc(lastAlert)}</div></div>
-    <div class="sidepanel"><div class="sp-label">📂 OPEN POSITIONS</div>
-      <div class="sp-big">${p.length} <span class="muted">${longs} LONG · ${p.length-longs} SHORT</span></div>
-      <div class="${pnlCls(totalPnl)}"><b>PnL ${signed(totalPnl)} pts / $${signed(totalPnl)}</b> <span class="muted">(0.01 lot)</span></div></div>`;
+  if(nine){
+    const lastAlert=(D.alerts&&D.alerts.length)?D.alerts[0]:"Aaj abhi koi alert nahi";
+    html +=
+    topStat("🧭 Trend State",
+      `<span style="color:${biasInfo(m).color}">${biasInfo(m).label}</span>`,
+      `Score ${signed(m.score)} / 10 · ATR(15m) ${m.atr15?fmt(m.atr15,1):"—"}`+
+      `<button class="ts-link" onclick="setTab(${MARKET_TAB})">→ Market View kholo</button>`,
+      "trendstate "+biasInfo(m).cls) +
+    topStat("🔔 Last Signal (Aaj)", esc(lastAlert),
+      `<button class="ts-link" onclick="setTab(${ALERTS_TAB})">→ Saare alerts dekho</button>`,
+      "lastsignal gold") +
+    topStat("📂 Open Positions",
+      `<span class="${pnlCls(totalPnl)}">${signed(totalPnl)} pts</span>`,
+      `${p.length} open · ${longs} LONG · ${p.length-longs} SHORT · $${signed(totalPnl)} (0.01 lot)`+
+      `<button class="ts-link" onclick="setTab(${POSITIONS_TAB})">→ Positions dekho</button>`,
+      "openpositions "+(totalPnl>=0?"good":"bad"));
+  }
+  el.innerHTML = html;
 }
 function chip(action){ return `<span class="chip ${esc(action)}">${esc(action)}</span>`; }
 /* Bias label/rang — Market View badge aur Home Market Bias card dono yahi use karte hain.
@@ -564,14 +577,10 @@ function vHome(){
   if(!D.chart[chartTf]) chartTf = tfs[0];
   return `<div class="card"><h2>Market abhi — XAUUSD ${chartTf}</h2>
     <p class="muted mb8">Candles Supertrend, VWAP aur EMA ke saath · band candle par signals</p>
-    <div class="chartlayout">
-      <div class="chartmain">
-        ${chartToolbar(tfs)}
-        <canvas id="cv" class="homecv"></canvas>
-        <div class="muted">Price ${fmt(D.price)} · drag = pan, wheel/pinch = zoom, double-click = reset · pura chart Chart page par</div>
-      </div>
-      <div class="chartside">${sidePanels()}</div>
-    </div></div>
+    ${chartToolbar(tfs)}
+    <canvas id="cv" class="homecv"></canvas>
+    <div class="muted">Price ${fmt(D.price)} · drag = pan, wheel/pinch = zoom, double-click = reset · pura chart Chart page par</div>
+  </div>
   <div class="card"><h2>Kahan jana hai</h2>
     <p class="muted mb12">Dashboard ka har page, ek click door</p>
     <div class="navcards">${TABS.map((t,i)=>({t,i})).filter(x=>x.i!==HOME_TAB).map(({t,i})=>`
@@ -586,14 +595,10 @@ function vChart(){
   const tfs = Object.keys(D.chart);
   if(!D.chart[chartTf]) chartTf = tfs[0];
   return `<div class="card"><h2>📈 Chart — XAUUSD ${chartTf}</h2>
-    <div class="chartlayout">
-      <div class="chartmain">
-        ${chartToolbar(tfs)}
-        <canvas id="cv"></canvas>
-        <div class="muted">Price ${fmt(D.price)} · band candle par signals, aakhri candle chal rahi hai · drag = pan, wheel/pinch = zoom, double-click = reset · VWAP tick-volume, UTC din anchor</div>
-      </div>
-      <div class="chartside">${sidePanels()}</div>
-    </div></div>`;
+    ${chartToolbar(tfs)}
+    <canvas id="cv"></canvas>
+    <div class="muted">Price ${fmt(D.price)} · band candle par signals, aakhri candle chal rahi hai · drag = pan, wheel/pinch = zoom, double-click = reset · VWAP tick-volume, UTC din anchor</div>
+  </div>`;
 }
 /* Chart drawing chart.js mein hai (TradingView style) — drawChart() wahi se aata hai. */
 
