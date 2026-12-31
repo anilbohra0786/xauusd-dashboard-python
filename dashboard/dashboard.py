@@ -4,7 +4,6 @@
 from datetime import datetime
 
 import supertrend
-from backtest.backtest import build_backtest
 from core.config import IST, TIMEFRAMES
 from core.data_feed import load_all
 from indicators.ema import ema_series
@@ -243,5 +242,4 @@ def build_dashboard():
         "market_view": market_view,
         "open_positions": open_json, "orderbook": orderbook,
         "alerts": alerts[:300], "alerts_date": today.strftime("%d %b %Y"),
-        "backtest": build_backtest(chart_tfs, tfs, bars1m),
     }

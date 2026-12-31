@@ -6,11 +6,10 @@ YE KYA HAI?
 Ye aapke XAUUSD Live Dashboard ka alag Python + HTML project hai.
 Jo dashboard Muse app mein chalta hai, wahi poora dashboard is
 directory mein hai - koi feature chhoota nahi hai. Home page ke saath wahi
-11 pages:
+10 pages:
 Home, Chart, Market View, News, Indicators, SMC + Levels,
 Demand/Supply, Sessions, Open Positions,
-Orderbook (keval aaj ki date), Alerts (keval ENTRY/EXIT, aaj ke),
-Backtest (testing lab - koi bhi indicator/strategy test karo)
+Orderbook (keval aaj ki date), Alerts (keval ENTRY/EXIT, aaj ke)
 
 VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
 - Left side dark sidebar: grouped menu (Overview / Markets /
@@ -27,7 +26,7 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
 - Sidebar ke baad content poori chaudai use karta hai,
   beech mein narrow column nahi. Mobile par sidebar uper
   horizontal menu ban jata hai.
-- Saare 11 pages/features pehle jaise hi hain, kuch miss nahi.
+- Saare 10 pages/features pehle jaise hi hain, kuch miss nahi.
 - DESIGN PARITY: poore dashboard ka ek hi design system hai
   (style.css ke uper design tokens): ek hi font
   (system-ui stack - pages, button, input aur chart labels
@@ -36,7 +35,7 @@ VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
   panel ke kinare 16px, andar ke box 12px, pill/button
   gol (999px). Home, Chart, Market View, News, Indicators,
   SMC + Levels, Demand/Supply, Sessions, Open Positions,
-  Orderbook, Alerts aur Backtest - har page yahi card/heading/table/
+  Orderbook aur Alerts - har page yahi card/heading/table/
   button style use karta hai, taaki Python wala aur live
   dashboard same-to-same lagein.
 - FONT SIZE (keval Python wala bada hai): Anil ke instruction
@@ -179,40 +178,6 @@ Har slide mein kya hai:
   IST midnight par khud empty ho jata hai.
 - Alerts: keval ENTRY/EXIT exact format mein, keval aaj ke,
   newest pehle, strategy filter. Koi SL UPDATE nahi.
-- Backtest: do hisse hain. Dono mein bada gold "Backtest chalao"
-  button hai (dabate hi taaza data lekar poora hisaab dobara
-  banta hai, khatm par samay ke saath "ho gaya" dikhta hai;
-  setting badalne par nateeja apne-aap bhi badalta hai) aur
-  "Kahan se / Kahan tak" date chunav hai (IST date, trade exit
-  se gina; date asal data se bahar ho to saaf note aata hai ki
-  asal data kab se kab tak hai). (1) Taiyaar strategy -
-  Supertrend chaaro setting alag-alag, Session, VWAP, ya sab
-  ek saath; timeframe 3m-1M (VWAP 3m-45m, Session 3m/5m/15m),
-  samay pichhla 1/7/30 din, jitna data hai, ya apni date.
-  (2) Testing Lab -
-  apni strategy banao: Supertrend (apni period/multiplier),
-  EMA crossover (apni period), Price vs EMA, RSI, RSI trend,
-  VWAP, Session breakout, SMC structure, Stochastic,
-  Stochastic RSI, ADX, Ultimate Oscillator, ROC, Williams %R,
-  Pivot breakout, Fibonacci level, Demand/Supply zone - har
-  ek ke number khud badal sakte ho, 3 shart tak AND/OR se
-  jod sakte ho, timeframe 3m-1M, samay, lot size, SL/target
-  points aur trailing SL on/off. Setting naam dekar save bhi
-  hoti hai (browser mein) aur ek setting ko A mein rakh kar
-  dusri se tulna bhi hoti hai. Nateeja dono mein wahi: kul
-  trades, win rate, kul PnL points + $ (chune lot par), sabse
-  badi jeet/haar, profit factor, ausat, lagatar haar, equity
-  curve (peak se niche wala hissa laal), alag drawdown curve
-  aur sabse bada drawdown kab se kab tak, monthly heatmap
-  (saal x mahina, har mahine ka PnL/trades/win%, saal ka kul),
-  trade list (IST, aakhri 200 dikhte hain, hisaab sab par).
-  Keval band trades gine jate hain. Dhyaan: dashboard ke paas
-  purana data seemit hai (3m ~100 candle, 15m ~193, 1d ~500;
-  chalte rehne par history judti hai), isliye dashboard wala
-  backtest chhota hai aur spread/slippage isme nahi gina gaya.
-  5 saal wala bada backtest alag report mein hai (OANDA M1 data
-  par; Dukascopy download dheema chal raha hai, uski report
-  abhi nahi aayi).
 
 Refresh: har 10 second apne aap update (news har 60 second).
 Ruk jaye to uper wala Refresh button dabao - atki request band
@@ -315,9 +280,6 @@ news/                          | News tab
   headlines.py                 |   RSS headlines laana, filter
   impact.py                    |   Gold impact + Hinglish summary
   calendar.py                  |   ForexFactory calendar, warning
-backtest/                      | Backtest page
-  backtest.py                  |   Closed trades ko strategy +
-                               |   timeframe hisaab se baantna
 dashboard/                     | Sab jodna
   dashboard.py                 |   Pura /api/dashboard data banana
 README.txt                     | Ye file
