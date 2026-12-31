@@ -179,10 +179,17 @@ Har slide mein kya hai:
   IST midnight par khud empty ho jata hai.
 - Alerts: keval ENTRY/EXIT exact format mein, keval aaj ke,
   newest pehle, strategy filter. Koi SL UPDATE nahi.
-- Backtest: do hisse hain. (1) Taiyaar strategy - Supertrend
-  chaaro setting alag-alag, Session, VWAP, ya sab ek saath;
-  timeframe 3m-1M (VWAP 3m-45m, Session 3m/5m/15m), samay
-  pichhla 1/7/30 din ya jitna data hai. (2) Testing Lab -
+- Backtest: do hisse hain. Dono mein bada gold "Backtest chalao"
+  button hai (dabate hi taaza data lekar poora hisaab dobara
+  banta hai, khatm par samay ke saath "ho gaya" dikhta hai;
+  setting badalne par nateeja apne-aap bhi badalta hai) aur
+  "Kahan se / Kahan tak" date chunav hai (IST date, trade exit
+  se gina; date asal data se bahar ho to saaf note aata hai ki
+  asal data kab se kab tak hai). (1) Taiyaar strategy -
+  Supertrend chaaro setting alag-alag, Session, VWAP, ya sab
+  ek saath; timeframe 3m-1M (VWAP 3m-45m, Session 3m/5m/15m),
+  samay pichhla 1/7/30 din, jitna data hai, ya apni date.
+  (2) Testing Lab -
   apni strategy banao: Supertrend (apni period/multiplier),
   EMA crossover (apni period), Price vs EMA, RSI, RSI trend,
   VWAP, Session breakout, SMC structure, Stochastic,
@@ -193,13 +200,19 @@ Har slide mein kya hai:
   points aur trailing SL on/off. Setting naam dekar save bhi
   hoti hai (browser mein) aur ek setting ko A mein rakh kar
   dusri se tulna bhi hoti hai. Nateeja dono mein wahi: kul
-  trades, win rate, kul PnL points + $, sabse badi jeet/haar,
-  profit factor, drawdown, equity curve, trade list (IST).
+  trades, win rate, kul PnL points + $ (chune lot par), sabse
+  badi jeet/haar, profit factor, ausat, lagatar haar, equity
+  curve (peak se niche wala hissa laal), alag drawdown curve
+  aur sabse bada drawdown kab se kab tak, monthly heatmap
+  (saal x mahina, har mahine ka PnL/trades/win%, saal ka kul),
+  trade list (IST, aakhri 200 dikhte hain, hisaab sab par).
   Keval band trades gine jate hain. Dhyaan: dashboard ke paas
   purana data seemit hai (3m ~100 candle, 15m ~193, 1d ~500;
-  chalte rehne par history judti hai), isliye ye backtest
-  chhota hai aur spread/slippage isme nahi gina gaya. 5 saal
-  wala bada backtest Dukascopy data se alag chalta hai.
+  chalte rehne par history judti hai), isliye dashboard wala
+  backtest chhota hai aur spread/slippage isme nahi gina gaya.
+  5 saal wala bada backtest alag report mein hai (OANDA M1 data
+  par; Dukascopy download dheema chal raha hai, uski report
+  abhi nahi aayi).
 
 Refresh: har 10 second apne aap update (news har 60 second).
 Ruk jaye to uper wala Refresh button dabao - atki request band

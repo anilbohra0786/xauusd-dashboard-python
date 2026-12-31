@@ -133,12 +133,14 @@ async function loadDashboard(force=false){
     renderStats();
     const ls=$("#livestatus"); if(ls){ls.textContent="● Live · har 10 sec update"; ls.className="live";}
     render();
+    return true;
   }catch(e){
-    if(e.name==="AbortError") return;
+    if(e.name==="AbortError") return "aborted";
     const ls=$("#livestatus");
     if(ls){ls.textContent="Update ruka hai — dobara try ho raha hai"; ls.className="live stale";}
     $("#updated").textContent = "live data nahi mil raha — internet check karo, dobara try ho raha hai";
     if(!D) $("#content").innerHTML = `<div class="card err">live data nahi mil raha: ${esc(e.message)}<br><span class="muted">Internet connection check karo. Dashboard har 10 second mein dobara try karta hai, ya Refresh dabao.</span></div>`;
+    return false;
   }
 }
 async function loadNews(force=false){
@@ -676,7 +678,7 @@ function vAlerts(){
    Trades backend se aate hain (wahi live wale niyam, band candle par);
    yahan strategy/timeframe/samay ke hisaab se hisaab banta hai.
    Keval band (closed) trades gine jate hain, khuli position nahi. */
-const btState = {strategy:"ALL", tf:"15m", period:"all"};
+const btState = {strategy:"ALL", tf:"15m", period:"all", from:"", to:""};
 const BT_STRATEGIES = [
   {k:"ALL", label:"Sab ek saath"},
   {k:"ST (20, 2)", label:"ST (20, 2)"},
@@ -692,28 +694,115 @@ const BT_PERIODS = [
   {k:"7", label:"Pichhle 7 din"},
   {k:"30", label:"Pichhle 30 din"},
   {k:"all", label:"Jitna data hai"},
+  {k:"custom", label:"Apni date (neeche chuno)"},
 ];
 function btAllowedTfs(strategy){
   if(strategy==="VWAP") return BT_TFS.slice(0,5);       /* 3m-45m */
   if(strategy==="Session") return BT_TFS.slice(0,3);    /* 3m/5m/15m */
   return BT_TFS;
 }
-window.setBt = (field,value) => { btState[field]=value; render(); };
+/* "▶ Backtest chalao" button ki haalat global hai, taaki 10-sec
+   refresh/render par running/done ki haalat na bigde aur result
+   gayab na ho. Setting badalne par nateeja apne-aap bhi badalta
+   hai (purana done samay tab hata dete hain, wo purani setting
+   ka tha). */
+const btRunState = {running:false, doneAt:"", error:""};
+function btTouch(){
+  if(!btRunState.running){ btRunState.doneAt=""; btRunState.error=""; }
+}
+function btRunButtonHtml(){
+  const label = btRunState.running ? "⏳ Backtest chal raha hai..." : "▶ Backtest chalao";
+  const note = btRunState.running
+    ? '<span class="muted">Taaza data lekar poora hisaab dobara ban raha hai — thodi der ruko.</span>'
+    : btRunState.error
+    ? `<span class="red"><b>${esc(btRunState.error)}</b></span>`
+    : btRunState.doneAt
+    ? `<span class="green"><b>✅ Backtest ho gaya — ${esc(btRunState.doneAt)} IST</b></span>`
+    : '<span class="muted">Setting badalte hi nateeja apne aap bhi badalta hai; button dabane se taaza data lekar poora hisaab dobara banta hai.</span>';
+  return `<div class="bt-runrow"><button class="bt-run-btn" onclick="runBacktest()"
+    ${btRunState.running?"disabled":""}>${label}</button>${note}</div>`;
+}
+window.runBacktest = async () => {
+  if(btRunState.running) return;
+  btRunState.running=true; btRunState.doneAt=""; btRunState.error="";
+  render();
+  let ok=false;
+  try{
+    /* 10-sec refresh beech mein aaye to wo is force-fetch ko abort
+       kar sakta hai — tab dobara try karo, taaki taaza data par
+       hi "ho gaya" bole. Refresh loop waisa ka waisa chalta hai,
+       aur result state se banta hai isliye gayab nahi hota. */
+    for(let i=0;i<6;i++){
+      const r = await loadDashboard(true);
+      if(r===true){ ok=true; break; }
+      if(r!=="aborted") break;
+      await new Promise(res=>setTimeout(res,400));
+    }
+  }catch(_){ ok=false; }
+  btRunState.running=false;
+  if(ok) btRunState.doneAt = new Date().toLocaleTimeString("en-GB",
+    {timeZone:"Asia/Kolkata", hour12:false});
+  else btRunState.error = "⚠️ Taaza data nahi mila — nateeja purane data par hai, thodi der mein button dobara dabao.";
+  render();
+};
+/* Date chunav: "Kahan se" / "Kahan tak" (IST date). Date chunte hi
+   period custom ho jata hai aur wahi laagu hota hai; taiyaar Samay
+   (1/7/30 din/jitna data) chunte hi date saaf ho jati hai. Filter
+   trade ke exit samay par hai: from date 00:00 IST se to date
+   23:59 IST tak. */
+function btDateEpoch(dateStr, endOfDay){
+  const p = String(dateStr||"").split("-").map(Number);
+  if(p.length!==3 || p.some(isNaN)) return endOfDay ? Infinity : -Infinity;
+  const startIst = Date.UTC(p[0], p[1]-1, p[2]) - 19800000; /* IST = UTC+5:30 */
+  return (startIst + (endOfDay ? 86399000 : 0)) / 1000;
+}
+function btIstDateStr(epoch){
+  return new Date((epoch+19800)*1000).toISOString().slice(0,10);
+}
+function btDateHtml(which, st){
+  const field=(name,label)=>`<label class="ct-field"><span>${label}</span>
+    <input class="ct-select bt-date" type="date" value="${esc(st[name])}"
+      aria-label="${label}" onchange="setBtDate('${which}','${name}',this.value)"></label>`;
+  return `<div class="charttoolbar">
+      ${field("from","Kahan se (date)")}
+      ${field("to","Kahan tak (date)")}
+      <span class="muted">Date chunte hi wahi samay laagu hoga (trade exit ki IST date se).
+      Taiyaar Samay chunne par date saaf ho jayegi.</span>
+    </div>`;
+}
+window.setBtDate = (which, field, value) => {
+  const st = which==="lab" ? labState : btState;
+  st[field]=value;
+  if(st.from && st.to && st.from>st.to){ const t=st.from; st.from=st.to; st.to=t; }
+  st.period = (st.from || st.to) ? "custom" : "all";
+  btTouch(); render();
+};
+window.setBt = (field,value) => {
+  btState[field]=value;
+  if(field==="period" && value!=="custom"){ btState.from=""; btState.to=""; }
+  btTouch(); render();
+};
 function btStats(trades){
   const pnls = trades.map(t=>t.pnl);
   const wins = pnls.filter(p=>p>0), losses = pnls.filter(p=>p<=0);
   const total = pnls.reduce((a,p)=>a+p,0);
   const grossWin = wins.reduce((a,p)=>a+p,0);
   const grossLoss = Math.abs(losses.reduce((a,p)=>a+p,0));
-  let equity=0, peak=0, maxDd=0, runLoss=0, maxRunLoss=0;
-  const curve=[0];
-  pnls.forEach(p=>{
+  let equity=0, peak=0, peakIdx=0, maxDd=0, ddPeakIdx=0, ddTroughIdx=0,
+      runLoss=0, maxRunLoss=0;
+  const curve=[0], ddCurve=[0];
+  pnls.forEach((p,i)=>{
     equity+=p; curve.push(equity);
-    if(equity>peak) peak=equity;
-    if(peak-equity>maxDd) maxDd=peak-equity;
+    if(equity>peak){ peak=equity; peakIdx=i+1; }
+    const dd=peak-equity; ddCurve.push(dd);
+    if(dd>maxDd){ maxDd=dd; ddPeakIdx=peakIdx; ddTroughIdx=i+1; }
     runLoss = p<=0 ? runLoss+1 : 0;
     if(runLoss>maxRunLoss) maxRunLoss=runLoss;
   });
+  /* Curve ka index i = i trades ke baad ka star; samay us trade ke
+     exit ka hai jiske baad wo star bana (index 0 = shuruaat). */
+  const timeAt=idx=>idx<=0?"shuruaat (pehle trade se pehle)"
+    :((trades[idx-1]&&trades[idx-1].exit_time)||"—");
   return {total:trades.length, wins:wins.length, losses:losses.length,
     winRate: trades.length?Math.round(100*wins.length/trades.length):0,
     pnl:total, best:pnls.length?Math.max(...pnls):null,
@@ -721,32 +810,130 @@ function btStats(trades){
     avgWin:wins.length?grossWin/wins.length:null,
     avgLoss:losses.length?-grossLoss/losses.length:null,
     profitFactor: grossLoss>0?grossWin/grossLoss:(grossWin>0?Infinity:null),
-    maxDd:maxDd, maxRunLoss:maxRunLoss, curve:curve};
+    maxDd:maxDd, maxRunLoss:maxRunLoss, curve:curve, ddCurve:ddCurve,
+    ddPeakTime:timeAt(ddPeakIdx), ddTroughTime:timeAt(ddTroughIdx)};
 }
-function btEquitySvg(curve){
+function btEquitySvg(curve, lotNum){
   if(curve.length<2) return '<p class="muted">Equity curve ke liye kam se kam ek band trade chahiye.</p>';
-  const W=900,H=240,PAD=34;
+  const W=900,H=300,PAD=40;
   const min=Math.min(0,...curve), max=Math.max(0,...curve);
   const span=(max-min)||1;
   const x=i=>PAD+(W-2*PAD)*i/(curve.length-1);
   const y=v=>H-PAD-(H-2*PAD)*(v-min)/span;
   const pts=curve.map((v,i)=>x(i).toFixed(1)+","+y(v).toFixed(1)).join(" ");
+  /* Peak line aur equity ke beech ka hissa = drawdown, laal shading.
+     Jahan equity peak par hai wahan hissa zero hai, shading nahi. */
+  let pk=0; const peaks=curve.map(v=>{ if(v>pk) pk=v; return pk; });
+  const peakPts=peaks.map((v,i)=>x(i).toFixed(1)+","+y(v).toFixed(1)).join(" ");
+  const ddArea=peakPts+" "+curve.map((v,i)=>x(curve.length-1-i).toFixed(1)+","+
+    y(curve[curve.length-1-i]).toFixed(1)).join(" ");
   const last=curve[curve.length-1];
   const col=last>=0?"#3fb950":"#f85149";
+  const lastDollars=last*(lotNum/0.01);
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Equity curve">
+    <polygon points="${ddArea}" fill="rgba(248,81,73,0.22)" stroke="none"/>
     <line x1="${PAD}" y1="${y(0)}" x2="${W-PAD}" y2="${y(0)}" stroke="#8b95b5" stroke-dasharray="4 4"/>
-    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5"/>
-    <text x="${PAD}" y="18" fill="#8b95b5" font-size="13">Sabse uper ${signed(max)} pts</text>
-    <text x="${PAD}" y="${H-8}" fill="#8b95b5" font-size="13">Sabse niche ${signed(min)} pts</text>
-    <text x="${W-PAD}" y="18" fill="${col}" font-size="14" text-anchor="end">Aakhir mein ${signed(last)} pts / $${signed(last)}</text>
+    <polyline points="${peakPts}" fill="none" stroke="#f0b90b" stroke-width="1.8" stroke-dasharray="6 5" opacity="0.85"/>
+    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="3"/>
+    <circle cx="${x(curve.length-1)}" cy="${y(last)}" r="5" fill="${col}"/>
+    <text x="${PAD}" y="20" fill="#8b95b5" font-size="14">Sabse uper ${signed(max)} pts</text>
+    <text x="${PAD}" y="${H-10}" fill="#8b95b5" font-size="14">Sabse niche ${signed(min)} pts</text>
+    <text x="${W-PAD}" y="20" fill="${col}" font-size="15" font-weight="bold" text-anchor="end">Aakhir mein ${signed(last)} pts / $${signed(lastDollars)} (${fmt(lotNum)} lot)</text>
+    <text x="${W-PAD}" y="${H-10}" fill="#8b95b5" font-size="13" text-anchor="end">— equity · - - peak (sunahri) · laal hissa = drawdown</text>
   </svg>`;
 }
-function btResultsHtml(trades, tf, lot, extraNote){
+function btDrawdownSvg(ddCurve, lotNum){
+  if(!ddCurve || ddCurve.length<2)
+    return '<p class="muted">Drawdown curve ke liye kam se kam ek band trade chahiye.</p>';
+  const maxDd=Math.max(...ddCurve);
+  if(maxDd<=0)
+    return '<p class="green"><b>Drawdown nahi hua — equity kabhi apne peak se niche nahi gayi.</b></p>';
+  const W=900,H=170,PAD=40, span=maxDd*1.15;
+  const x=i=>PAD+(W-2*PAD)*i/(ddCurve.length-1);
+  const y=v=>24+(H-58)*(v/span); /* v = drawdown points, 0 uper, zyada = niche */
+  const pts=ddCurve.map((v,i)=>x(i).toFixed(1)+","+y(v).toFixed(1)).join(" ");
+  const area=`${PAD},${y(0)} ${pts} ${W-PAD},${y(0)}`;
+  const last=ddCurve[ddCurve.length-1];
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Drawdown curve">
+    <polygon points="${area}" fill="rgba(248,81,73,0.25)" stroke="none"/>
+    <line x1="${PAD}" y1="${y(0)}" x2="${W-PAD}" y2="${y(0)}" stroke="#8b95b5" stroke-dasharray="4 4"/>
+    <polyline points="${pts}" fill="none" stroke="#f85149" stroke-width="2.5"/>
+    <text x="${PAD}" y="16" fill="#8b95b5" font-size="13">0 = peak par</text>
+    <text x="${PAD}" y="${H-8}" fill="#f85149" font-size="14" font-weight="bold">Sabse bada drawdown -${fmt(maxDd)} pts / -$${fmt(maxDd*(lotNum/0.01))} (${fmt(lotNum)} lot)</text>
+    <text x="${W-PAD}" y="16" fill="#f85149" font-size="13" text-anchor="end">Aakhir mein -${fmt(last)} pts</text>
+  </svg>`;
+}
+/* Monthly heatmap: saal × mahina, mahina trade ke exit IST date se.
+   Har khane mein PnL points, chhota dollar (chune lot par), trades
+   aur win% — rang gehraai sabse bade mahine ke hisaab se. */
+function btMonthlyHtml(trades, lotNum){
+  const head=`<h3>📅 Monthly heatmap — kis mahine mein kitna PnL</h3>`;
+  if(!trades.length)
+    return head+'<p class="muted">Is chunav mein koi band trade nahi hai, isliye mahine ka hisaab khaali hai.</p>';
+  const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const cells={}, years=new Set();
+  trades.forEach(t=>{
+    const d=new Date((t.exit_epoch+19800)*1000); /* IST date */
+    const y=d.getUTCFullYear(), m=d.getUTCMonth(), key=y+"-"+m;
+    years.add(y);
+    if(!cells[key]) cells[key]={pnl:0,n:0,wins:0};
+    cells[key].pnl+=t.pnl; cells[key].n++;
+    if(t.pnl>0) cells[key].wins++;
+  });
+  const yearList=[...years].sort((a,b)=>a-b);
+  const yearAgg={};
+  yearList.forEach(y=>{
+    yearAgg[y]={pnl:0,n:0,wins:0};
+    for(let m=0;m<12;m++){ const c=cells[y+"-"+m];
+      if(c){ yearAgg[y].pnl+=c.pnl; yearAgg[y].n+=c.n; yearAgg[y].wins+=c.wins; } }
+  });
+  const maxMonth=Math.max(1,...Object.values(cells).map(c=>Math.abs(c.pnl)));
+  const maxYear=Math.max(1,...Object.values(yearAgg).map(c=>Math.abs(c.pnl)));
+  const smart=v=>(v>0?"+":"")+fmt(v,Math.abs(v)>=100?0:1);
+  const bg=(v,max)=>v===0?"":` style="background:rgba(${v>0?"63,185,80":"248,81,73"},${(0.14+0.66*Math.abs(v)/max).toFixed(2)})"`;
+  const cellHtml=(c,label,max,cls)=>{
+    if(!c) return `<td class="hm-cell hm-empty">—</td>`;
+    const winPct=c.n?Math.round(100*c.wins/c.n):0;
+    const dollars=c.pnl*(lotNum/0.01);
+    return `<td class="hm-cell ${cls||""}"${bg(c.pnl,max)}
+      title="${esc(label)}: ${signed(c.pnl)} pts / $${signed(dollars)} (${fmt(lotNum)} lot) · ${c.n} trades · win rate ${winPct}%">
+      <b>${smart(c.pnl)} pts</b>
+      <span class="hm-sub">$${smart(dollars)} · ${c.n} tr · ${winPct}% win</span></td>`;
+  };
+  const rows=yearList.map(y=>`<tr><td class="hm-year">${y}</td>
+    ${MONTHS.map((mn,m)=>cellHtml(cells[y+"-"+m],mn+" "+y,maxMonth)).join("")}
+    ${cellHtml(yearAgg[y],"Poora saal "+y,maxYear,"hm-total")}</tr>`).join("");
+  const grandTotal=yearList.reduce((a,y)=>a+yearAgg[y].pnl,0);
+  return `${head}
+    <div class="tablewrap"><table class="hm-table">
+    <tr><th>Saal</th>${MONTHS.map(mn=>`<th>${mn}</th>`).join("")}<th>Saal ka kul</th></tr>
+    ${rows}</table></div>
+    <p class="muted">Mahina trade ke exit ki IST date se gina hai. Hara = munafa, laal = nuksaan,
+    rang jitna gehra utna bada PnL (sabse bade mahine ke hisaab se). Khane par ungli/mouse rakho to
+    poora number dikhega. Saal ke kul ka yog = <b>${signed(grandTotal)} pts</b>, jo uper wale Kul PnL se milta hai.</p>`;
+}
+function btResultsHtml(trades, tf, lot, extraNote, range){
   const s=btStats(trades);
   const meta=(D.backtest&&D.backtest.meta&&D.backtest.meta[tf]);
   const lotNum=parseFloat(lot)>0?parseFloat(lot):0.01;
   const dollars=s.pnl*(lotNum/0.01);
+  const ddDollars=s.maxDd*(lotNum/0.01);
   const shown=trades.slice(-200).slice().reverse();
+  /* Chuni date asal data se bahar ho to result ke uper saaf note —
+     jhootha samay kabhi mat dikhao. Date ki tulna IST date se hai. */
+  let rangeNote="";
+  if(range && range.period==="custom" && (range.from || range.to)){
+    const chosen=`${range.from||"sabse pehle"} se ${range.to||"sabse aakhir"} tak`;
+    const outside = meta && meta.from_epoch!==undefined && meta.to_epoch!==undefined &&
+      ((range.from && range.from<btIstDateStr(meta.from_epoch)) ||
+       (range.to && range.to>btIstDateStr(meta.to_epoch)));
+    rangeNote = outside
+      ? `<p class="warn">⚠️ Aapne date chuni: <b>${esc(chosen)}</b> (IST), lekin asal data ${tf} par
+        keval <b>${esc(meta.from_ist)} se ${esc(meta.to_ist)}</b> tak hai.
+        Backtest keval usi hisse ka hua hai jo data mein hai — data se pehle/baad ka koi hisaab
+        nahi bana, isliye nateeje ko chuni poori date ka mat samjho.</p>`
+      : `<p class="muted">📅 Backtest samay: <b>${esc(chosen)}</b> (IST) — trade exit ki date se gina hai.</p>`;
+  }
   let compare="";
   if(labState.compareA && labState.mode==="lab"){
     const a=labState.compareA.stats;
@@ -763,7 +950,7 @@ function btResultsHtml(trades, tf, lot, extraNote){
       </table></div>
       <p><span class="toggle"><button onclick="btClearCompare()">Tulna hatao</button></span></p></div>`;
   }
-  return `<div class="grid">${stat(s.total,"Kul trades")}
+  return `${rangeNote}<div class="grid">${stat(s.total,"Kul trades")}
     ${stat(s.wins+" / "+s.losses,"Win / Loss")}
     ${stat(s.winRate+"%","Win rate")}
     ${stat(signed(s.pnl)+" pts","Kul PnL",pnlCls(s.pnl))}
@@ -771,17 +958,24 @@ function btResultsHtml(trades, tf, lot, extraNote){
     ${stat(s.best!==null?signed(s.best):"—","Sabse badi jeet","green")}
     ${stat(s.worst!==null?signed(s.worst):"—","Sabse badi haar","red")}
     ${stat(s.profitFactor===null?"—":s.profitFactor===Infinity?"∞ (haar nahi)":fmt(s.profitFactor),"Profit factor")}
-    ${stat("-"+fmt(s.maxDd)+" pts","Sabse bura drawdown","red")}
+    ${stat("-"+fmt(s.maxDd)+" pts","Sabse bura drawdown ($"+fmt(ddDollars)+")","red")}
     ${stat(s.avgWin!==null?signed(s.avgWin):"—","Ausat jeet","green")}
     ${stat(s.avgLoss!==null?signed(s.avgLoss):"—","Ausat haar","red")}
     ${stat(s.maxRunLoss,"Lagatar sabse zyada haar")}</div>
     <h3>Equity curve (kul PnL, points)</h3>
-    ${btEquitySvg(s.curve)}
+    ${btEquitySvg(s.curve, lotNum)}
+    <h3>Drawdown curve (peak se kitna niche, points)</h3>
+    ${btDrawdownSvg(s.ddCurve, lotNum)}
+    ${s.maxDd>0?`<p class="muted">Sabse bada drawdown: <b class="red">-${fmt(s.maxDd)} pts / -$${fmt(ddDollars)}</b>
+    (${fmt(lotNum)} lot) — peak <b>${esc(s.ddPeakTime)}</b> se sabse niche (trough)
+    <b>${esc(s.ddTroughTime)}</b> tak.</p>`:""}
+    ${btMonthlyHtml(trades, lotNum)}
     <p class="warn">Dhyaan do: dashboard ke paas purana data seemit hai${meta?` — ${tf} par keval ${meta.candles} band candle hain (${esc(meta.from_ist)} se ${esc(meta.to_ist)} tak)`:""}.
-    Isliye ye backtest chhota hai; chhote timeframe par keval kuch ghante/din ka data hai.
+    Isliye dashboard wala backtest chhota hai; chhote timeframe par keval kuch ghante/din ka data hai.
     Dashboard chalte rehne par history judti jayegi to data badhega.
     Spread aur slippage is hisaab mein nahi gina gaya, isliye asal nateeja isse thoda kam hoga.
-    5 saal wala bada backtest Dukascopy data se alag chal raha hai, uski report alag se milegi.
+    5 saal wala bada backtest alag report mein hai — wo OANDA M1 data par hai
+    (Dukascopy download dheema chal raha hai, uski report abhi nahi aayi).
     Backtest bhavishya ki guarantee nahi hai.${extraNote||""}</p></div>
     ${compare}
   <div class="card"><h2>Trade list (${trades.length} trades${trades.length>200?", keval aakhri 200 dikh rahe hain, hisaab sab par hai":""})</h2>
@@ -801,7 +995,7 @@ function btPresetHtml(){
   const allowed=btAllowedTfs(btState.strategy);
   if(!allowed.includes(btState.tf)) btState.tf=allowed[allowed.length-1];
   const all=(bt.combos[btState.strategy+"|"+btState.tf]||[]);
-  const trades=btFilterPeriod(all,btState.period);
+  const trades=btFilterPeriod(all,btState.period,btState);
   const sel=(field,opts)=>`<select class="ct-select" aria-label="${field}"
       onchange="setBt('${field}',this.value)">
       ${opts.map(o=>`<option value="${o.k}" ${btState[field]===o.k?"selected":""}>${o.label}</option>`).join("")}
@@ -812,12 +1006,14 @@ function btPresetHtml(){
       <label class="ct-field"><span>Timeframe</span>${sel("tf",allowed.map(tf=>({k:tf,label:tf})))}</label>
       <label class="ct-field"><span>Samay</span>${sel("period",BT_PERIODS)}</label>
     </div>
+    ${btDateHtml("preset",btState)}
     <p class="muted">${btState.strategy==="ALL"?"Sab ek saath = is timeframe ki saari strategy (Supertrend chaaro"+(["3m","5m","15m"].includes(btState.tf)?", Session":"")+(["3m","5m","15m","30m","45m"].includes(btState.tf)?", VWAP":"")+") ek saath.":""}
     Keval band (closed) trades gine gaye hain, khuli position nahi. Samay exit ke samay se gina hai.</p>
-    ${btResultsHtml(trades,btState.tf,"0.01","")}`;
+    ${btRunButtonHtml()}
+    ${btResultsHtml(trades,btState.tf,"0.01","",btState)}`;
 }
 function btLabHtml(){
-  const trades=btFilterPeriod(btLabTrades(),labState.period);
+  const trades=btFilterPeriod(btLabTrades(),labState.period,labState);
   const sel=(field,opts)=>`<select class="ct-select" aria-label="${field}"
       onchange="setLab('${field}',this.value)">
       ${opts.map(o=>`<option value="${o.k}" ${labState[field]===o.k?"selected":""}>${o.label}</option>`).join("")}
@@ -869,6 +1065,7 @@ function btLabHtml(){
           onclick="setLabCheck('trailOn',${!labState.trailOn})">${labState.trailOn?"ON":"OFF"}</button></span></label>
       ${labState.trailOn?num("trailPts","Trailing doori points"):""}
     </div>
+    ${btDateHtml("lab",labState)}
     ${condHtml}
     <p>${labState.conds.length<3?`<span class="toggle"><button onclick="addCond()">＋ Shart jodo (max 3)</button></span>`:""}
     <span class="toggle"><button onclick="btKeepCompare()">⚖️ Is setting ko A mein rakho (tulna ke liye)</button></span></p>
@@ -883,7 +1080,8 @@ function btLabHtml(){
         <span><span class="toggle"><button onclick="btLoadSetting('${esc(x.name)}')">Chalao</button></span>
         <span class="toggle"><button onclick="btDeleteSetting('${esc(x.name)}')">Hatao</button></span></span></div>`).join("")}`:""}
     <p class="muted">Abhi wali setting: <b>${esc(btLabLabel())}</b> · ${labState.tf} · keval band trades, samay exit se gina hai.</p>
-    ${btResultsHtml(trades,labState.tf,labState.lot,"")}`;
+    ${btRunButtonHtml()}
+    ${btResultsHtml(trades,labState.tf,labState.lot,"",labState)}`;
 }
 function vBacktest(){
   return `<div class="card"><h2>⏪ Backtest</h2>
@@ -923,24 +1121,28 @@ const BT_COND_TYPES = [
   {k:"fib", label:"Fibonacci level", params:[["lookback","Swing candles",48,1],["ratio","Fib ratio",0.618,0.001]]},
   {k:"demand", label:"Demand/Supply zone", params:[["lookback","Profile candles",100,1]]},
 ];
-const labState = {mode:"preset", tf:"15m", period:"all", join:"AND",
+const labState = {mode:"preset", tf:"15m", period:"all", from:"", to:"", join:"AND",
   conds:[{type:"st", params:{period:10, mult:2}}],
   lot:"0.01", sl:"", target:"", trailOn:false, trailPts:"",
   compareA:null, saveName:""};
 function btCondDef(k){ return BT_COND_TYPES.find(d=>d.k===k); }
 function btDefaultParams(k){ const p={}; btCondDef(k).params.forEach(x=>{p[x[0]]=x[2];}); return p; }
 window.setBtMode = m => { labState.mode=m; render(); };
-window.setLab = (field,value) => { labState[field]=value; render(); };
-window.setLabCheck = (field,checked) => { labState[field]=checked; render(); };
+window.setLab = (field,value) => {
+  labState[field]=value;
+  if(field==="period" && value!=="custom"){ labState.from=""; labState.to=""; }
+  btTouch(); render();
+};
+window.setLabCheck = (field,checked) => { labState[field]=checked; btTouch(); render(); };
 window.addCond = () => { if(labState.conds.length<3)
-  labState.conds.push({type:"rsi", params:btDefaultParams("rsi")}); render(); };
-window.removeCond = i => { labState.conds.splice(i,1); render(); };
-window.setCondType = (i,k) => { labState.conds[i]={type:k, params:btDefaultParams(k)}; render(); };
+  labState.conds.push({type:"rsi", params:btDefaultParams("rsi")}); btTouch(); render(); };
+window.removeCond = i => { labState.conds.splice(i,1); btTouch(); render(); };
+window.setCondType = (i,k) => { labState.conds[i]={type:k, params:btDefaultParams(k)}; btTouch(); render(); };
 window.setCondParam = (i,key,value) => {
   const def=btCondDef(labState.conds[i].type);
   const spec=def.params.find(x=>x[0]===key);
   labState.conds[i].params[key] = (spec && String(spec[3]).startsWith("select")) ? value : Number(value);
-  render();
+  btTouch(); render();
 };
 function btCandles(tf){
   const raw=(D.backtest&&D.backtest.candles&&D.backtest.candles[tf])||[];
@@ -1173,7 +1375,7 @@ function btLabTrades(){
   return trades;
 }
 window.btKeepCompare = () => {
-  const trades=btFilterPeriod(btLabTrades(),labState.period);
+  const trades=btFilterPeriod(btLabTrades(),labState.period,labState);
   labState.compareA={label:btLabLabel()+" · "+labState.tf, stats:btStats(trades)};
   render();
 };
@@ -1186,7 +1388,8 @@ window.btSaveSetting = () => {
   if(!name) return;
   const list=btSavedList().filter(x=>x.name!==name);
   list.push({name:name, state:JSON.parse(JSON.stringify({
-    tf:labState.tf,period:labState.period,join:labState.join,conds:labState.conds,
+    tf:labState.tf,period:labState.period,from:labState.from,to:labState.to,
+    join:labState.join,conds:labState.conds,
     lot:labState.lot,sl:labState.sl,target:labState.target,
     trailOn:labState.trailOn,trailPts:labState.trailPts}))});
   try{ localStorage.setItem("xauusd-bt-saved",JSON.stringify(list)); }catch(_){}
@@ -1194,16 +1397,24 @@ window.btSaveSetting = () => {
 };
 window.btLoadSetting = name => {
   const found=btSavedList().find(x=>x.name===name);
-  if(found){ Object.assign(labState,JSON.parse(JSON.stringify(found.state))); labState.mode="lab"; }
-  render();
+  if(found){ labState.from=""; labState.to=""; /* purani save setting mein date nahi hoti */
+    Object.assign(labState,JSON.parse(JSON.stringify(found.state))); labState.mode="lab"; }
+  btTouch(); render();
 };
 window.btDeleteSetting = name => {
   try{ localStorage.setItem("xauusd-bt-saved",
     JSON.stringify(btSavedList().filter(x=>x.name!==name))); }catch(_){}
   render();
 };
-function btFilterPeriod(trades,period){
-  if(period==="all") return trades;
+function btFilterPeriod(trades,period,range){
+  /* Apni date: exit samay from date 00:00 IST se to date 23:59 IST
+     tak (ek date khaali ho to wo taraf khuli hai). */
+  if(period==="custom" && range && (range.from || range.to)){
+    const fromE = range.from ? btDateEpoch(range.from,false) : -Infinity;
+    const toE = range.to ? btDateEpoch(range.to,true) : Infinity;
+    return trades.filter(t=>t.exit_epoch>=fromE && t.exit_epoch<=toE);
+  }
+  if(period==="all" || period==="custom") return trades;
   const cutoff=Date.now()/1000-Number(period)*86400;
   return trades.filter(t=>t.exit_epoch>=cutoff);
 }

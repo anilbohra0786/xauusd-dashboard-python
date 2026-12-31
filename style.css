@@ -341,3 +341,35 @@ canvas#cv.homecv{height:58vh;min-height:430px}
   .newsitem a{font-size:16px}
   .ts-value{font-size:22px}
 }
+
+/* ---------- Backtest: bada chalao button, date chunav, heatmap ----------
+   Rang wahi maujooda: gold #f0b90b, green #3fb950, red #f85149.
+   Font Python ke bade scale par hi hai, ghataaya nahi gaya. */
+.bt-runrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:16px 0}
+.bt-run-btn{background:var(--gold);color:#111;border:none;border-radius:999px;
+  padding:15px 34px;font-size:20px;font-weight:800;cursor:pointer;
+  box-shadow:0 4px 18px rgba(240,185,11,.35)}
+.bt-run-btn:hover:not(:disabled){background:var(--gold-bright)}
+.bt-run-btn:active:not(:disabled){transform:scale(.97)}
+.bt-run-btn:disabled{opacity:.65;cursor:wait;box-shadow:none}
+input.bt-date{min-width:180px;color-scheme:dark}
+/* Monthly heatmap: saal × mahina; mobile par tablewrap ke andar
+   scroll hoga, page overflow nahi hoga. */
+.hm-table{min-width:1020px;font-size:15px}
+.hm-table th,.hm-table td{padding:8px 6px;text-align:center;white-space:normal}
+.hm-table th:first-child{text-align:left}
+.hm-year{font-weight:800;color:var(--gold);text-align:left !important;
+  font-size:17px;white-space:nowrap}
+.hm-cell{min-width:76px;border:1px solid var(--divider);vertical-align:middle}
+.hm-cell b{display:block;font-size:16px;line-height:1.25}
+.hm-sub{display:block;font-size:12px;line-height:1.3;opacity:.85;margin-top:2px}
+.hm-empty{color:var(--faint);background:var(--inner)}
+.hm-total{border-left:3px solid var(--gold);font-weight:800}
+@media(max-width:860px){
+  .bt-runrow{flex-direction:column;align-items:stretch}
+  .bt-run-btn{width:100%;font-size:19px;padding:14px 20px}
+  input.bt-date{min-width:160px;width:100%}
+  .hm-table{min-width:940px;font-size:14px}
+  .hm-cell{min-width:70px}
+  .hm-cell b{font-size:15px}
+}

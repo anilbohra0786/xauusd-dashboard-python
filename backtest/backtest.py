@@ -11,7 +11,8 @@
 # Imaandaar seema: dashboard ke paas purana data seemit hai
 # (3m ~100 candle, 15m ~193, 1d ~500), isliye ye backtest chhota
 # hai. Spread/slippage isme nahi gina gaya. 5 saal wala bada
-# backtest Dukascopy data se alag chalta hai.
+# backtest alag report mein hai (OANDA M1 data par; Dukascopy
+# download dheema chal raha hai, uski report abhi nahi aayi).
 import supertrend
 from core.config import IST, TIMEFRAMES
 from core.timeutil import close_time
@@ -95,6 +96,10 @@ def build_backtest(chart_tfs, tfs, bars1m=None):
             "candles": len(closed),
             "from_ist": closed[0]["dt"].astimezone(IST).strftime("%d %b %Y %H:%M IST"),
             "to_ist": close_time(closed[-1], label).astimezone(IST).strftime("%d %b %Y %H:%M IST"),
+            # Page par date chunav asal data se bahar ho to saaf note
+            # dene ke liye epoch bhi bhejo (IST string se hisaab mushkil).
+            "from_epoch": int(closed[0]["dt"].timestamp()),
+            "to_epoch": int(close_time(closed[-1], label).timestamp()),
         }
     # Testing lab ke liye band candles (jama history, aakhri 500):
     # page par apni strategy/indicator setting bana kar test hoti hai,
