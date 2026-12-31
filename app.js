@@ -84,6 +84,14 @@ window.candlesDrag = on => { candlesDragging = on; };
 function chartToolbar(tfs){
   const onCount = OVERLAY_DEFS.filter(d=>overlays[d.k]).length;
   const chart = D.chart[chartTf] || {};
+  /* Home aur Chart tab dono par candle note ek chhoti line mein
+     hai (Anil, 31 Dec 2026: bada varnan chhota karo, Home wale
+     chart mein bhi) - asal sankhya data se (available/candles)
+     aati hai, hardcode nahi. Ye toolbar keval Home/Chart par hai. */
+  const available = chart.available!==undefined ? chart.available
+    : (chart.candles ? chart.candles.length : 0);
+  const candleNote =
+    `<div class="muted chartnote">${chartTf} par abhi ${available} candle ka data hai.</div>`;
   return `<div class="charttoolbar">
     <label class="ct-field"><span>Timeframe</span>
       <select class="ct-select" aria-label="Timeframe"
@@ -111,7 +119,7 @@ function chartToolbar(tfs){
         onpointerdown="candlesDrag(true)"
         onpointerup="candlesDrag(false)" onchange="candlesDrag(false)">
     </div>
-  </div>${chart.note?`<div class="muted chartnote">${esc(chart.note)}</div>`:""}`;
+  </div>${candleNote}`;
 }
 let dashTimer=null, newsTimer=null, dashAbort=null, newsAbort=null, lastOkAt=0;
 const $ = s => document.querySelector(s);
@@ -603,7 +611,7 @@ function vHome(){
     <p class="muted mb8">Candles Supertrend, VWAP aur EMA ke saath · band candle par signals</p>
     ${chartToolbar(tfs)}
     <canvas id="cv" class="homecv"></canvas>
-    <div class="muted">Price ${fmt(D.price)} · drag = pan, wheel/pinch = zoom, double-click = reset · pura chart Chart page par</div>
+    <div class="muted">TradingView style chart — crosshair, zoom, drag. Har 10 sec live update. Sirf analysis ke liye, final decision aapka.</div>
   </div>
   ${homeSidePanels()}
   </div>
@@ -617,13 +625,16 @@ function vHome(){
 }
 
 /* ---------- Chart ---------- */
+/* Chart tab aur Home chart dono ka varnan chhota hai (Anil,
+   31 Dec 2026: "ye likha uaa aa rha h itna bda", phir "ye kam
+   aap home wale chart me bhi kr dena") - baaki page waise hi. */
 function vChart(){
   const tfs = Object.keys(D.chart);
   if(!D.chart[chartTf]) chartTf = tfs[0];
   return `<div class="card"><h2>📈 Chart — XAUUSD ${chartTf}</h2>
     ${chartToolbar(tfs)}
     <canvas id="cv"></canvas>
-    <div class="muted">Price ${fmt(D.price)} · band candle par signals, aakhri candle chal rahi hai · drag = pan, wheel/pinch = zoom, double-click = reset · VWAP tick-volume, UTC din anchor</div>
+    <div class="muted">TradingView style chart — crosshair, zoom, drag. Har 10 sec live update. Sirf analysis ke liye, final decision aapka.</div>
   </div>`;
 }
 /* Chart drawing chart.js mein hai (TradingView style) — drawChart() wahi se aata hai. */

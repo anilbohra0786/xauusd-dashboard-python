@@ -184,8 +184,15 @@ Har slide mein kya hai:
   (biquote) par purani history ki had hai - jaise 15m par ~193,
   5m par ~289, 1w par ~85, 1M par ~20 candle hi milti hain, aur
   purani date maangne par bhi usse peeche ka data nahi milta.
-  Jahan 500 se kam hain wahan chart ke uper saaf note aata hai
-  "is timeframe par X candle hi milti hain". Dashboard chalte
+  Chart tab aur Home chart dono par varnan chhota hai (31 Dec
+  2026, Anil: bada likha chhota karo, Home wale chart mein bhi;
+  baaki page waise hi, Home ka layout/6 card/side panel/nav
+  cards waise hi):
+  "TradingView style chart — crosshair, zoom, drag. Har 10 sec
+  live update. Sirf analysis ke liye, final decision aapka."
+  Dono jagah candle note bhi ek line ka hai, asal sankhya data
+  se aati hai, jaise "15m par abhi 279 candle ka data hai."
+  (cache-busting v28). Dashboard chalte
   rehne par band candles aapke computer par judti rehti hain
   (history file: %USERPROFILE%\.xauusd-dashboard\history.json -
   dashboard wali directory ke baahar hai, isliye nayi zip ke liye
