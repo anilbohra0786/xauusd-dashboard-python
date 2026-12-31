@@ -96,4 +96,17 @@ def build_backtest(chart_tfs, tfs, bars1m=None):
             "from_ist": closed[0]["dt"].astimezone(IST).strftime("%d %b %Y %H:%M IST"),
             "to_ist": close_time(closed[-1], label).astimezone(IST).strftime("%d %b %Y %H:%M IST"),
         }
-    return {"combos": out, "meta": meta}
+    # Testing lab ke liye band candles (jama history, aakhri 500):
+    # page par apni strategy/indicator setting bana kar test hoti hai,
+    # hisaab page par hi banta hai. [epoch, open, high, low, close, volume]
+    candles = {}
+    for label, iv, factor, mins in TIMEFRAMES:
+        src = chart_tfs if label in chart_tfs else tfs
+        if label not in src:
+            continue
+        candles[label] = [[int(b["dt"].timestamp()), round(b["open"], 2),
+                           round(b["high"], 2), round(b["low"], 2),
+                           round(b["close"], 2),
+                           round(b.get("tickVolume") or 0)]
+                          for b in src[label]["closed"][-500:]]
+    return {"combos": out, "meta": meta, "candles": candles}

@@ -10,7 +10,7 @@ directory mein hai - koi feature chhoota nahi hai. Home page ke saath wahi
 Home, Chart, Market View, News, Indicators, SMC + Levels,
 Demand/Supply, Sessions, Open Positions,
 Orderbook (keval aaj ki date), Alerts (keval ENTRY/EXIT, aaj ke),
-Backtest (purani candle par strategy parakhna)
+Backtest (testing lab - koi bhi indicator/strategy test karo)
 
 VIEW (NAYA MISSION CONTROL LAYOUT - photo example jaisa):
 - Left side dark sidebar: grouped menu (Overview / Markets /
@@ -179,18 +179,27 @@ Har slide mein kya hai:
   IST midnight par khud empty ho jata hai.
 - Alerts: keval ENTRY/EXIT exact format mein, keval aaj ke,
   newest pehle, strategy filter. Koi SL UPDATE nahi.
-- Backtest: strategy (Supertrend chaaro setting alag-alag,
-  Session, VWAP, ya sab ek saath), timeframe (3m-1M; VWAP
-  3m-45m, Session 3m/5m/15m) aur samay (pichhla 1/7/30 din
-  ya jitna data hai) chun kar purani band candle par wahi
-  live wale niyam se nateeja - kul trades, win rate, kul PnL
-  points + $ (0.01 lot), sabse badi jeet/haar, profit factor,
-  drawdown, equity curve aur trade list (IST samay ke saath).
+- Backtest: do hisse hain. (1) Taiyaar strategy - Supertrend
+  chaaro setting alag-alag, Session, VWAP, ya sab ek saath;
+  timeframe 3m-1M (VWAP 3m-45m, Session 3m/5m/15m), samay
+  pichhla 1/7/30 din ya jitna data hai. (2) Testing Lab -
+  apni strategy banao: Supertrend (apni period/multiplier),
+  EMA crossover (apni period), Price vs EMA, RSI, RSI trend,
+  VWAP, Session breakout, SMC structure, Stochastic,
+  Stochastic RSI, ADX, Ultimate Oscillator, ROC, Williams %R,
+  Pivot breakout, Fibonacci level, Demand/Supply zone - har
+  ek ke number khud badal sakte ho, 3 shart tak AND/OR se
+  jod sakte ho, timeframe 3m-1M, samay, lot size, SL/target
+  points aur trailing SL on/off. Setting naam dekar save bhi
+  hoti hai (browser mein) aur ek setting ko A mein rakh kar
+  dusri se tulna bhi hoti hai. Nateeja dono mein wahi: kul
+  trades, win rate, kul PnL points + $, sabse badi jeet/haar,
+  profit factor, drawdown, equity curve, trade list (IST).
   Keval band trades gine jate hain. Dhyaan: dashboard ke paas
-  purana data seemit hai (3m ~100 candle, 15m ~193, 1d ~500),
-  isliye ye backtest chhota hai aur spread/slippage isme nahi
-  gina gaya. 5 saal wala bada backtest Dukascopy data se alag
-  chalta hai.
+  purana data seemit hai (3m ~100 candle, 15m ~193, 1d ~500;
+  chalte rehne par history judti hai), isliye ye backtest
+  chhota hai aur spread/slippage isme nahi gina gaya. 5 saal
+  wala bada backtest Dukascopy data se alag chalta hai.
 
 Refresh: har 10 second apne aap update (news har 60 second).
 Ruk jaye to uper wala Refresh button dabao - atki request band

@@ -11,7 +11,7 @@ const TABS = [
   {g:"Trading", icon:"📂", name:"Open Positions", desc:"Saari open strategy positions Entry, SL aur PnL ke saath"},
   {g:"Trading", icon:"📒", name:"Orderbook", desc:"Aaj ki closed trades, win rate aur strategy-wise result"},
   {g:"Trading", icon:"🔔", name:"Alerts", desc:"Aaj ke ENTRY aur EXIT alerts, exact format mein"},
-  {g:"Trading", icon:"⏪", name:"Backtest", desc:"Purani candle par strategy parakho — win rate, PnL, drawdown, equity curve"},
+  {g:"Trading", icon:"⏪", name:"Backtest", desc:"Testing lab — koi bhi indicator/strategy, apni setting, shartein jod kar test karo"},
 ];
 const NEWS_TAB = 3, CHART_TAB = 1, MARKET_TAB = 2;
 let activeTab = 0, D = null, NEWS = null, chartTf = "15m";
@@ -741,34 +741,33 @@ function btEquitySvg(curve){
     <text x="${W-PAD}" y="18" fill="${col}" font-size="14" text-anchor="end">Aakhir mein ${signed(last)} pts / $${signed(last)}</text>
   </svg>`;
 }
-function vBacktest(){
-  const bt=D.backtest||{combos:{},meta:{}};
-  const allowed=btAllowedTfs(btState.strategy);
-  if(!allowed.includes(btState.tf)) btState.tf=allowed[allowed.length-1];
-  const all=(bt.combos[btState.strategy+"|"+btState.tf]||[]);
-  const days=btState.period==="all"?null:Number(btState.period);
-  const cutoff=days===null?null:Date.now()/1000-days*86400;
-  const trades=cutoff===null?all:all.filter(t=>t.exit_epoch>=cutoff);
+function btResultsHtml(trades, tf, lot, extraNote){
   const s=btStats(trades);
-  const meta=bt.meta[btState.tf];
-  const sel=(field,opts)=>`<select class="ct-select" aria-label="${field}"
-      onchange="setBt('${field}',this.value)">
-      ${opts.map(o=>`<option value="${o.k}" ${btState[field]===o.k?"selected":""}>${o.label}</option>`).join("")}
-    </select>`;
+  const meta=(D.backtest&&D.backtest.meta&&D.backtest.meta[tf]);
+  const lotNum=parseFloat(lot)>0?parseFloat(lot):0.01;
+  const dollars=s.pnl*(lotNum/0.01);
   const shown=trades.slice(-200).slice().reverse();
-  return `<div class="card"><h2>⏪ Backtest — purani candle par strategy parakho</h2>
-    <div class="charttoolbar">
-      <label class="ct-field"><span>Strategy</span>${sel("strategy",BT_STRATEGIES)}</label>
-      <label class="ct-field"><span>Timeframe</span>${sel("tf",allowed.map(tf=>({k:tf,label:tf})))}</label>
-      <label class="ct-field"><span>Samay</span>${sel("period",BT_PERIODS)}</label>
-    </div>
-    <p class="muted">${btState.strategy==="ALL"?"Sab ek saath = is timeframe ki saari strategy (Supertrend chaaro"+(btState.tf==="3m"||btState.tf==="5m"||btState.tf==="15m"?", Session":"")+(["3m","5m","15m","30m","45m"].includes(btState.tf)?", VWAP":"")+") ek saath.":""}
-    Keval band (closed) trades gine gaye hain, khuli position nahi. Samay exit ke samay se gina hai.</p>
-    <div class="grid">${stat(s.total,"Kul trades")}
+  let compare="";
+  if(labState.compareA && labState.mode==="lab"){
+    const a=labState.compareA.stats;
+    const row=(label,va,vb)=>`<tr><td>${label}</td><td>${va}</td><td>${vb}</td></tr>`;
+    compare=`<div class="card"><h2>⚖️ Tulna — A vs abhi wali setting</h2>
+      <div class="tablewrap"><table>
+      <tr><th></th><th>A: ${esc(labState.compareA.label)}</th><th>Abhi: ${esc(btLabLabel())} · ${labState.tf}</th></tr>
+      ${row("Kul trades",a.total,s.total)}
+      ${row("Win rate",a.winRate+"%",s.winRate+"%")}
+      ${row("Kul PnL",signed(a.pnl)+" pts",signed(s.pnl)+" pts")}
+      ${row("Profit factor",a.profitFactor===null?"—":a.profitFactor===Infinity?"∞":fmt(a.profitFactor),
+             s.profitFactor===null?"—":s.profitFactor===Infinity?"∞":fmt(s.profitFactor))}
+      ${row("Drawdown","-"+fmt(a.maxDd)+" pts","-"+fmt(s.maxDd)+" pts")}
+      </table></div>
+      <p><span class="toggle"><button onclick="btClearCompare()">Tulna hatao</button></span></p></div>`;
+  }
+  return `<div class="grid">${stat(s.total,"Kul trades")}
     ${stat(s.wins+" / "+s.losses,"Win / Loss")}
     ${stat(s.winRate+"%","Win rate")}
     ${stat(signed(s.pnl)+" pts","Kul PnL",pnlCls(s.pnl))}
-    ${stat("$"+signed(s.pnl),"Kul PnL (0.01 lot)",pnlCls(s.pnl))}
+    ${stat("$"+signed(dollars),"Kul PnL ("+fmt(lotNum)+" lot)",pnlCls(dollars))}
     ${stat(s.best!==null?signed(s.best):"—","Sabse badi jeet","green")}
     ${stat(s.worst!==null?signed(s.worst):"—","Sabse badi haar","red")}
     ${stat(s.profitFactor===null?"—":s.profitFactor===Infinity?"∞ (haar nahi)":fmt(s.profitFactor),"Profit factor")}
@@ -778,11 +777,13 @@ function vBacktest(){
     ${stat(s.maxRunLoss,"Lagatar sabse zyada haar")}</div>
     <h3>Equity curve (kul PnL, points)</h3>
     ${btEquitySvg(s.curve)}
-    <p class="warn">Dhyaan do: dashboard ke paas purana data seemit hai${meta?` — ${btState.tf} par keval ${meta.candles} band candle hain (${esc(meta.from_ist)} se ${esc(meta.to_ist)} tak)`:""}.
+    <p class="warn">Dhyaan do: dashboard ke paas purana data seemit hai${meta?` — ${tf} par keval ${meta.candles} band candle hain (${esc(meta.from_ist)} se ${esc(meta.to_ist)} tak)`:""}.
     Isliye ye backtest chhota hai; chhote timeframe par keval kuch ghante/din ka data hai.
+    Dashboard chalte rehne par history judti jayegi to data badhega.
     Spread aur slippage is hisaab mein nahi gina gaya, isliye asal nateeja isse thoda kam hoga.
     5 saal wala bada backtest Dukascopy data se alag chal raha hai, uski report alag se milegi.
-    Backtest bhavishya ki guarantee nahi hai.</p></div>
+    Backtest bhavishya ki guarantee nahi hai.${extraNote||""}</p></div>
+    ${compare}
   <div class="card"><h2>Trade list (${trades.length} trades${trades.length>200?", keval aakhri 200 dikh rahe hain, hisaab sab par hai":""})</h2>
     <div class="tablewrap"><table>
     <tr><th>Strategy</th><th>TF</th><th>Position</th><th>Entry</th><th>Exit</th><th>PnL</th></tr>
@@ -791,9 +792,420 @@ function vBacktest(){
       <td>${fmt(t.entry)}<br><span class="muted">${esc(t.entry_time)}</span></td>
       <td>${fmt(t.exit)}<br><span class="muted">${esc(t.exit_time)} · ${esc(t.reason)}</span></td>
       <td class="${pnlCls(t.pnl)}"><b>${signed(t.pnl)}</b></td></tr>`).join("")
-      :'<tr><td colspan="6" class="muted">Is chunav mein koi band trade nahi hai — samay badha kar ya dusra timeframe chun kar dekho</td></tr>'}
+      :'<tr><td colspan="6" class="muted">Is chunav mein koi band trade nahi hai — samay badha kar ya dusra timeframe/setting chun kar dekho</td></tr>'}
     </table></div>
     <p class="muted">Strategy signal trades hain, MT5 ki real trades nahi.</p></div>`;
+}
+function btPresetHtml(){
+  const bt=D.backtest||{combos:{},meta:{}};
+  const allowed=btAllowedTfs(btState.strategy);
+  if(!allowed.includes(btState.tf)) btState.tf=allowed[allowed.length-1];
+  const all=(bt.combos[btState.strategy+"|"+btState.tf]||[]);
+  const trades=btFilterPeriod(all,btState.period);
+  const sel=(field,opts)=>`<select class="ct-select" aria-label="${field}"
+      onchange="setBt('${field}',this.value)">
+      ${opts.map(o=>`<option value="${o.k}" ${btState[field]===o.k?"selected":""}>${o.label}</option>`).join("")}
+    </select>`;
+  return `<div class="card"><h2>⏪ Backtest — taiyaar strategy</h2>
+    <div class="charttoolbar">
+      <label class="ct-field"><span>Strategy</span>${sel("strategy",BT_STRATEGIES)}</label>
+      <label class="ct-field"><span>Timeframe</span>${sel("tf",allowed.map(tf=>({k:tf,label:tf})))}</label>
+      <label class="ct-field"><span>Samay</span>${sel("period",BT_PERIODS)}</label>
+    </div>
+    <p class="muted">${btState.strategy==="ALL"?"Sab ek saath = is timeframe ki saari strategy (Supertrend chaaro"+(["3m","5m","15m"].includes(btState.tf)?", Session":"")+(["3m","5m","15m","30m","45m"].includes(btState.tf)?", VWAP":"")+") ek saath.":""}
+    Keval band (closed) trades gine gaye hain, khuli position nahi. Samay exit ke samay se gina hai.</p>
+    ${btResultsHtml(trades,btState.tf,"0.01","")}`;
+}
+function btLabHtml(){
+  const trades=btFilterPeriod(btLabTrades(),labState.period);
+  const sel=(field,opts)=>`<select class="ct-select" aria-label="${field}"
+      onchange="setLab('${field}',this.value)">
+      ${opts.map(o=>`<option value="${o.k}" ${labState[field]===o.k?"selected":""}>${o.label}</option>`).join("")}
+    </select>`;
+  const num=(field,label,step)=>`<label class="ct-field"><span>${label}</span>
+    <input class="ct-select" type="number" step="${step||"any"}" value="${esc(labState[field])}"
+      onchange="setLab('${field}',this.value)"></label>`;
+  const condHtml=labState.conds.map((c,i)=>{
+    const def=btCondDef(c.type);
+    const params=def.params.map(spec=>{
+      const key=spec[0],label=spec[1],step=spec[3];
+      if(String(step).startsWith("select")){
+        const opts=String(step).slice(7).split(",");
+        return `<label class="ct-field"><span>${label}</span>
+          <select class="ct-select" onchange="setCondParam(${i},'${key}',this.value)">
+          ${opts.map(o=>`<option value="${o}" ${c.params[key]===o?"selected":""}>${o}</option>`).join("")}
+          </select></label>`;
+      }
+      return `<label class="ct-field"><span>${label}</span>
+        <input class="ct-select" type="number" step="${step}" value="${esc(c.params[key])}"
+          onchange="setCondParam(${i},'${key}',this.value)"></label>`;
+    }).join("");
+    return `<div class="card flush"><h3>Shart ${i+1}${i>0?" ("+labState.join+")":""}</h3>
+      <div class="charttoolbar">
+        <label class="ct-field"><span>Indicator / Strategy</span>
+          <select class="ct-select" onchange="setCondType(${i},this.value)">
+          ${BT_COND_TYPES.map(d=>`<option value="${d.k}" ${c.type===d.k?"selected":""}>${d.label}</option>`).join("")}
+          </select></label>
+        ${params}
+        ${labState.conds.length>1?`<span class="toggle"><button onclick="removeCond(${i})">✕ Shart hatao</button></span>`:""}
+      </div></div>`;
+  }).join("");
+  const saved=btSavedList();
+  return `<div class="card"><h2>🧪 Testing Lab — apni strategy banao</h2>
+    <p class="muted">Jo indicator/strategy humare paas hai, sab yahan hai. Ek se teen shart jodo,
+    har setting ke number khud badlo, nateeja turant badlega. Disha badalne par entry/exit hota hai
+    (band candle ke close par); SL/target/trailing beech mein exit kar sakte hain.
+    RSI/Stoch jaise indicator mein niche seema ke niche BUY side, uper seema ke uper SELL side mana hai.
+    Ek hi candle mein SL aur target dono lagein to SL pehle mana hai (surakshit hisaab).</p>
+    <div class="charttoolbar">
+      <label class="ct-field"><span>Timeframe</span>${sel("tf",BT_TFS.map(tf=>({k:tf,label:tf})))}</label>
+      <label class="ct-field"><span>Samay</span>${sel("period",BT_PERIODS)}</label>
+      <label class="ct-field"><span>Shartein jodo</span>${sel("join",[{k:"AND",label:"AND (sab ek saath)"},{k:"OR",label:"OR (koi ek)"}])}</label>
+      ${num("lot","Lot size","0.01")}
+      ${num("sl","SL points (khaali = band)")}
+      ${num("target","Target points (khaali = band)")}
+      <label class="ct-field"><span>Trailing SL</span>
+        <span class="toggle"><button class="${labState.trailOn?"on":""}"
+          onclick="setLabCheck('trailOn',${!labState.trailOn})">${labState.trailOn?"ON":"OFF"}</button></span></label>
+      ${labState.trailOn?num("trailPts","Trailing doori points"):""}
+    </div>
+    ${condHtml}
+    <p>${labState.conds.length<3?`<span class="toggle"><button onclick="addCond()">＋ Shart jodo (max 3)</button></span>`:""}
+    <span class="toggle"><button onclick="btKeepCompare()">⚖️ Is setting ko A mein rakho (tulna ke liye)</button></span></p>
+    <div class="charttoolbar">
+      <label class="ct-field"><span>Setting ka naam dekar save karo</span>
+        <input class="ct-select" type="text" value="${esc(labState.saveName)}"
+          placeholder="jaise Meri ST+RSI" onchange="setLab('saveName',this.value)"></label>
+      <span class="toggle"><button onclick="btSaveSetting()">💾 Save karo</button></span>
+    </div>
+    ${saved.length?`<p class="muted">Save ki hui setting (is browser mein rehti hai):</p>
+      ${saved.map(x=>`<div class="rowline"><span><b>${esc(x.name)}</b></span>
+        <span><span class="toggle"><button onclick="btLoadSetting('${esc(x.name)}')">Chalao</button></span>
+        <span class="toggle"><button onclick="btDeleteSetting('${esc(x.name)}')">Hatao</button></span></span></div>`).join("")}`:""}
+    <p class="muted">Abhi wali setting: <b>${esc(btLabLabel())}</b> · ${labState.tf} · keval band trades, samay exit se gina hai.</p>
+    ${btResultsHtml(trades,labState.tf,labState.lot,"")}`;
+}
+function vBacktest(){
+  return `<div class="card"><h2>⏪ Backtest</h2>
+    <div>
+      <span class="toggle"><button class="${labState.mode==="preset"?"on":""}"
+        onclick="setBtMode('preset')">Taiyaar strategy</button></span>
+      <span class="toggle"><button class="${labState.mode==="lab"?"on":""}"
+        onclick="setBtMode('lab')">🧪 Apni strategy banao (Testing Lab)</button></span>
+    </div>
+    <p class="muted">Taiyaar strategy mein humari chal rahi strategy waisi ki waisi parakho.
+    Testing Lab mein koi bhi indicator/strategy chun kar, apni setting bana kar, shartein jod kar test karo.</p></div>
+  ${labState.mode==="lab"?btLabHtml():btPresetHtml()}`;
+}
+
+/* ---------- Backtest Testing Lab (apni strategy banao) ---------- */
+/* Har shart har band candle par disha deti hai: +1 BUY side, -1 SELL
+   side, 0 koi signal nahi. Shartein AND/OR se judti hain. Disha
+   badalne par entry/exit hota hai; SL/target/trailing beech mein
+   exit kar sakte hain. Hisaab page par hi banta hai, backend se
+   keval band candles aati hain (jama history, aakhri 500). */
+const BT_COND_TYPES = [
+  {k:"st", label:"Supertrend", params:[["period","Period",10,1],["mult","Multiplier",2,0.1]]},
+  {k:"ema", label:"EMA crossover", params:[["fast","Fast EMA",9,1],["slow","Slow EMA",21,1]]},
+  {k:"emaprice", label:"Price vs EMA", params:[["period","EMA period",50,1]]},
+  {k:"rsi", label:"RSI", params:[["period","Period",14,1],["lower","Niche seema (BUY)",30,1],["upper","Uper seema (SELL)",70,1]]},
+  {k:"rsitrend", label:"RSI trend (seema ke uper BUY)", params:[["period","Period",14,1],["mid","Seema",50,1]]},
+  {k:"vwap", label:"VWAP (price uper/niche)", params:[]},
+  {k:"session", label:"Session breakout", params:[["session","Session","All","select:All,Tokyo,London,New York,Sydney"]]},
+  {k:"smc", label:"SMC structure (BOS/CHoCH)", params:[["size","Structure size (5 internal / 50 swing)",5,1]]},
+  {k:"stoch", label:"Stochastic", params:[["period","Period",9,1],["smooth","Smooth",6,1],["lower","Niche seema (BUY)",20,1],["upper","Uper seema (SELL)",80,1]]},
+  {k:"stochrsi", label:"Stochastic RSI", params:[["period","Period",14,1],["lower","Niche seema (BUY)",0.2,0.05],["upper","Uper seema (SELL)",0.8,0.05]]},
+  {k:"adx", label:"ADX (+DI/-DI)", params:[["period","Period",9,1],["threshold","ADX seema",20,1]]},
+  {k:"uo", label:"Ultimate Oscillator", params:[["base","Base period",9,1],["lower","Niche seema (BUY)",30,1],["upper","Uper seema (SELL)",70,1]]},
+  {k:"roc", label:"ROC", params:[["period","Period",12,1],["threshold","Seema %",0.5,0.1]]},
+  {k:"willr", label:"Williams %R", params:[["period","Period",14,1],["lower","Niche seema (BUY)",-80,1],["upper","Uper seema (SELL)",-20,1]]},
+  {k:"pivot", label:"Pivot level breakout", params:[["level","Level (R1/S1=1, R2/S2=2, R3/S3=3)",1,1]]},
+  {k:"fib", label:"Fibonacci level", params:[["lookback","Swing candles",48,1],["ratio","Fib ratio",0.618,0.001]]},
+  {k:"demand", label:"Demand/Supply zone", params:[["lookback","Profile candles",100,1]]},
+];
+const labState = {mode:"preset", tf:"15m", period:"all", join:"AND",
+  conds:[{type:"st", params:{period:10, mult:2}}],
+  lot:"0.01", sl:"", target:"", trailOn:false, trailPts:"",
+  compareA:null, saveName:""};
+function btCondDef(k){ return BT_COND_TYPES.find(d=>d.k===k); }
+function btDefaultParams(k){ const p={}; btCondDef(k).params.forEach(x=>{p[x[0]]=x[2];}); return p; }
+window.setBtMode = m => { labState.mode=m; render(); };
+window.setLab = (field,value) => { labState[field]=value; render(); };
+window.setLabCheck = (field,checked) => { labState[field]=checked; render(); };
+window.addCond = () => { if(labState.conds.length<3)
+  labState.conds.push({type:"rsi", params:btDefaultParams("rsi")}); render(); };
+window.removeCond = i => { labState.conds.splice(i,1); render(); };
+window.setCondType = (i,k) => { labState.conds[i]={type:k, params:btDefaultParams(k)}; render(); };
+window.setCondParam = (i,key,value) => {
+  const def=btCondDef(labState.conds[i].type);
+  const spec=def.params.find(x=>x[0]===key);
+  labState.conds[i].params[key] = (spec && String(spec[3]).startsWith("select")) ? value : Number(value);
+  render();
+};
+function btCandles(tf){
+  const raw=(D.backtest&&D.backtest.candles&&D.backtest.candles[tf])||[];
+  return raw.map(r=>({t:r[0],o:r[1],h:r[2],l:r[3],c:r[4],v:r[5]}));
+}
+function btEma(closes,period){ const k=2/(period+1),out=[]; let v=null;
+  closes.forEach(c=>{ v=v===null?c:v+k*(c-v); out.push(v); }); return out; }
+function btRsi(closes,period){ const out=new Array(closes.length).fill(null);
+  if(closes.length<=period) return out;
+  let g=0,l=0;
+  for(let i=1;i<=period;i++){ const d=closes[i]-closes[i-1]; g+=Math.max(d,0); l+=Math.max(-d,0); }
+  g/=period; l/=period;
+  out[period]=l===0?100:100-100/(1+g/l);
+  for(let i=period+1;i<closes.length;i++){ const d=closes[i]-closes[i-1];
+    g=(g*(period-1)+Math.max(d,0))/period; l=(l*(period-1)+Math.max(-d,0))/period;
+    out[i]=l===0?100:100-100/(1+g/l); }
+  return out; }
+function btSupertrend(C,period,mult){
+  const n=C.length, tr=[], atr=new Array(n).fill(null), out=new Array(n).fill(0);
+  C.forEach((b,i)=>{ tr.push(i===0?b.h-b.l:Math.max(b.h-b.l,Math.abs(b.h-C[i-1].c),Math.abs(b.l-C[i-1].c))); });
+  if(n>period){ let s=0; for(let i=1;i<=period;i++) s+=tr[i]; atr[period]=s/period;
+    for(let i=period+1;i<n;i++) atr[i]=(atr[i-1]*(period-1)+tr[i])/period; }
+  let fu=null,fl=null,dir=1;
+  C.forEach((b,i)=>{ if(atr[i]===null) return;
+    const hl2=(b.h+b.l)/2, bu=hl2+mult*atr[i], bl=hl2-mult*atr[i];
+    if(fu===null){ fu=bu; fl=bl; } else { const pc=C[i-1].c;
+      fu=(bu<fu||pc>fu)?bu:fu; fl=(bl>fl||pc<fl)?bl:fl; }
+    if(dir===1&&b.c<fl) dir=-1; else if(dir===-1&&b.c>fu) dir=1;
+    out[i]=dir; });
+  return out;
+}
+function btSessionSignal(C, which){
+  const SESS=[["Tokyo",0,9],["London",7,16],["New York",13,22],["Sydney",21,6]];
+  const out=new Array(C.length).fill(0);
+  SESS.filter(s=>which==="All"||s[0]===which).forEach(([name,start,end])=>{
+    const inS=h=>start<end?(h>=start&&h<end):(h>=start||h<end);
+    let fh=null,fl=null,prev=false,dir=0;
+    C.forEach((b,i)=>{ const h=new Date(b.t*1000).getUTCHours(), cur=inS(h);
+      if(cur&&!prev){ fh=b.h; fl=b.l; dir=0; }
+      else if(cur&&fh!==null){ if(b.c>fh) dir=1; else if(b.c<fl) dir=-1; }
+      if(!cur) dir=0;
+      if(dir!==0) out[i]=dir;
+      prev=cur; });
+  });
+  return out;
+}
+function btSmcSignal(C,size){
+  const out=new Array(C.length).fill(0);
+  let leg=0, pivH=null, pivL=null, bias=0;
+  for(let i=0;i<C.length;i++){
+    if(i>=size){
+      const j=i-size; let isH=true,isL=true;
+      for(let k=j+1;k<=i;k++){ if(C[k].h>=C[j].h) isH=false; if(C[k].l<=C[j].l) isL=false; }
+      const prev=leg;
+      if(isH) leg=0; else if(isL) leg=1;
+      if(leg!==prev){ if(leg===1) pivL=C[j].l; else pivH=C[j].h; }
+    }
+    if(i>0){
+      if(pivH!==null&&C[i-1].c<=pivH&&C[i].c>pivH) bias=1;
+      if(pivL!==null&&C[i-1].c>=pivL&&C[i].c<pivL) bias=-1;
+    }
+    out[i]=bias;
+  }
+  return out;
+}
+function btCondSignal(cond,C){
+  const p=cond.params, closes=C.map(b=>b.c), n=C.length;
+  const sig=new Array(n).fill(0);
+  const band=(vals,lower,upper)=>vals.forEach((v,i)=>{
+    if(v!==null&&v!==undefined) sig[i]=v<lower?1:v>upper?-1:0; });
+  switch(cond.type){
+    case "st": return btSupertrend(C,Math.max(1,p.period|0),Number(p.mult)||1);
+    case "ema": { const f=btEma(closes,Math.max(1,p.fast|0)), s=btEma(closes,Math.max(1,p.slow|0));
+      closes.forEach((c,i)=>{ sig[i]=f[i]>s[i]?1:-1; }); return sig; }
+    case "emaprice": { const e=btEma(closes,Math.max(1,p.period|0));
+      closes.forEach((c,i)=>{ sig[i]=c>e[i]?1:-1; }); return sig; }
+    case "rsi": band(btRsi(closes,Math.max(1,p.period|0)),p.lower,p.upper); return sig;
+    case "rsitrend": { const rs=btRsi(closes,Math.max(1,p.period|0));
+      rs.forEach((v,i)=>{ if(v!==null) sig[i]=v>p.mid?1:-1; }); return sig; }
+    case "vwap": { let pv=0,vv=0,day=null;
+      C.forEach((b,i)=>{ const d=new Date(b.t*1000).toISOString().slice(0,10);
+        if(d!==day){ day=d; pv=0; vv=0; }
+        pv+=b.c*(b.v||0); vv+=(b.v||0);
+        const vw=vv?pv/vv:b.c; sig[i]=b.c>vw?1:-1; }); return sig; }
+    case "session": return btSessionSignal(C,p.session||"All");
+    case "smc": return btSmcSignal(C,Math.max(1,p.size|0));
+    case "stoch": { const per=Math.max(1,p.period|0), sm=Math.max(1,p.smooth|0), ks=[];
+      C.forEach((b,i)=>{ if(i<per-1){ ks.push(null); return; }
+        let hh=-Infinity,ll=Infinity;
+        for(let k=i-per+1;k<=i;k++){ hh=Math.max(hh,C[k].h); ll=Math.min(ll,C[k].l); }
+        ks.push(hh>ll?100*(b.c-ll)/(hh-ll):50); });
+      const vals=ks.map((v,i)=>{ if(v===null) return null;
+        const w=ks.slice(Math.max(0,i-sm+1),i+1).filter(x=>x!==null);
+        return w.reduce((a,x)=>a+x,0)/w.length; });
+      band(vals,p.lower,p.upper); return sig; }
+    case "stochrsi": { const rs=btRsi(closes,Math.max(1,p.period|0)), per=Math.max(1,p.period|0);
+      const vals=rs.map((v,i)=>{ if(v===null||i<per) return null;
+        const w=rs.slice(i-per+1,i+1).filter(x=>x!==null);
+        if(w.length<per) return null;
+        const mn=Math.min(...w),mx=Math.max(...w);
+        return mx>mn?(v-mn)/(mx-mn):0.5; });
+      band(vals,p.lower,p.upper); return sig; }
+    case "adx": { const per=Math.max(1,p.period|0);
+      let trS=0,pdmS=0,mdmS=0; const dxs=[];
+      for(let i=1;i<n;i++){ const up=C[i].h-C[i-1].h, down=C[i-1].l-C[i].l;
+        const pdm=(up>down&&up>0)?up:0, mdm=(down>up&&down>0)?down:0;
+        const tr=Math.max(C[i].h-C[i].l,Math.abs(C[i].h-closes[i-1]),Math.abs(C[i].l-closes[i-1]));
+        if(i<=per){ trS+=tr; pdmS+=pdm; mdmS+=mdm; }
+        else { trS=trS-trS/per+tr; pdmS=pdmS-pdmS/per+pdm; mdmS=mdmS-mdmS/per+mdm;
+          const pdi=trS?100*pdmS/trS:0, mdi=trS?100*mdmS/trS:0;
+          dxs.push((pdi+mdi)?100*Math.abs(pdi-mdi)/(pdi+mdi):0);
+          const adx=dxs.slice(-per).reduce((a,x)=>a+x,0)/Math.min(per,dxs.length);
+          sig[i]=adx<p.threshold?0:(pdi>mdi?1:-1); } }
+      return sig; }
+    case "uo": { const base=Math.max(1,p.base|0), periods=[base,base*2,base*4];
+      const vals=C.map((b,i)=>{ if(i<periods[2]) return null;
+        const av=periods.map(per=>{ let bp=0,tr=0;
+          for(let k=i-per+1;k<=i;k++){ if(k<=0) continue;
+            const ll=Math.min(C[k].l,closes[k-1]), hh=Math.max(C[k].h,closes[k-1]);
+            bp+=closes[k]-ll; tr+=hh-ll; }
+          return tr?bp/tr:0.5; });
+        return 100*(4*av[0]+2*av[1]+av[2])/7; });
+      band(vals,p.lower,p.upper); return sig; }
+    case "roc": { const per=Math.max(1,p.period|0);
+      closes.forEach((c,i)=>{ if(i>=per){ const r=100*(c-closes[i-per])/closes[i-per];
+        sig[i]=r>p.threshold?1:r<-p.threshold?-1:0; } }); return sig; }
+    case "willr": { const per=Math.max(1,p.period|0);
+      const vals=C.map((b,i)=>{ if(i<per-1) return null;
+        let hh=-Infinity,ll=Infinity;
+        for(let k=i-per+1;k<=i;k++){ hh=Math.max(hh,C[k].h); ll=Math.min(ll,C[k].l); }
+        return hh>ll?-100*(hh-b.c)/(hh-ll):-50; });
+      band(vals,p.lower,p.upper); return sig; }
+    case "pivot": { const lvl=Math.min(3,Math.max(1,p.level|0));
+      const days={};
+      C.forEach(b=>{ const d=new Date(b.t*1000).toISOString().slice(0,10);
+        if(!days[d]) days[d]={h:b.h,l:b.l,c:b.c};
+        days[d].h=Math.max(days[d].h,b.h); days[d].l=Math.min(days[d].l,b.l); days[d].c=b.c; });
+      const keys=Object.keys(days).sort();
+      C.forEach((b,i)=>{ const d=new Date(b.t*1000).toISOString().slice(0,10);
+        const idx=keys.indexOf(d);
+        let prev=null;
+        if(idx>0) prev=days[keys[idx-1]];
+        else if(i>0) prev={h:C[i-1].h,l:C[i-1].l,c:C[i-1].c};
+        if(!prev) return;
+        const P=(prev.h+prev.l+prev.c)/3, range=prev.h-prev.l;
+        const R=[2*P-prev.l,P+range,P+2*range][lvl-1];
+        const S=[2*P-prev.h,P-range,P-2*range][lvl-1];
+        sig[i]=b.c>R?1:b.c<S?-1:0; });
+      return sig; }
+    case "fib": { const lb=Math.max(2,p.lookback|0), ratio=Number(p.ratio)||0.618;
+      C.forEach((b,i)=>{ if(i<2) return;
+        const w=C.slice(Math.max(0,i-lb),i);
+        const hh=Math.max(...w.map(x=>x.h)), ll=Math.min(...w.map(x=>x.l));
+        const level=ll+ratio*(hh-ll);
+        sig[i]=b.c>level?1:-1; }); return sig; }
+    case "demand": { const lb=Math.max(10,p.lookback|0);
+      C.forEach((b,i)=>{ if(i<10) return;
+        const w=C.slice(Math.max(0,i-lb),i);
+        const hh=Math.max(...w.map(x=>x.h)), ll=Math.min(...w.map(x=>x.l));
+        if(hh<=ll) return;
+        const bins=new Array(20).fill(0), width=(hh-ll)/20;
+        w.forEach(x=>{ const idx=Math.min(19,Math.floor((x.c-ll)/width));
+          bins[idx]+=(x.v||1); });
+        let demIdx=-1,supIdx=-1,demV=-1,supV=-1;
+        bins.forEach((vol,idx)=>{ const mid=ll+(idx+0.5)*width;
+          if(mid<b.c&&vol>demV){ demV=vol; demIdx=idx; }
+          if(mid>b.c&&vol>supV){ supV=vol; supIdx=idx; } });
+        const inBin=idx=>idx>=0&&b.c>=ll+idx*width&&b.c<=ll+(idx+1)*width;
+        sig[i]=inBin(demIdx)?1:inBin(supIdx)?-1:0; }); return sig; }
+  }
+  return sig;
+}
+function btLabLabel(){
+  return labState.conds.map(c=>btCondDef(c.type).label).join(labState.join==="AND"?" + ":" / ");
+}
+function btLabTrades(){
+  const C=btCandles(labState.tf);
+  if(!C.length||!labState.conds.length) return [];
+  const sigs=labState.conds.map(c=>btCondSignal(c,C));
+  const combined=C.map((b,i)=>{
+    const dirs=sigs.map(s=>s[i]);
+    if(labState.join==="AND"){
+      if(dirs.every(d=>d===1)) return 1;
+      if(dirs.every(d=>d===-1)) return -1;
+      return 0;
+    }
+    const up=dirs.some(d=>d===1), dn=dirs.some(d=>d===-1);
+    return up&&!dn?1:dn&&!up?-1:0;
+  });
+  const slPts=parseFloat(labState.sl)||0, tgPts=parseFloat(labState.target)||0;
+  const trailPts=labState.trailOn?(parseFloat(labState.trailPts)||slPts):0;
+  const trades=[]; let pos=0, entry=0, entryT=0, extreme=0, blocked=0;
+  const ist=epoch=>new Date(epoch*1000).toLocaleString("en-GB",
+    {timeZone:"Asia/Kolkata",day:"2-digit",month:"short",year:"numeric",
+     hour:"2-digit",minute:"2-digit",hour12:false})+" IST";
+  const closeTrade=(exit,epoch,reason)=>{
+    trades.push({strategy:btLabLabel(), tf:labState.tf,
+      position:pos>0?"LONG":"SHORT", entry:entry,
+      entry_time:ist(entryT), exit:exit, exit_time:ist(epoch),
+      exit_epoch:epoch, reason:reason,
+      pnl:Math.round((pos>0?exit-entry:entry-exit)*100)/100});
+    pos=0;
+  };
+  C.forEach((b,i)=>{
+    if(pos!==0){
+      let exit=null, reason=null;
+      const stop = trailPts>0
+        ? (pos>0?Math.max(entry-(slPts||trailPts),extreme-trailPts)
+                 :Math.min(entry+(slPts||trailPts),extreme+trailPts))
+        : (slPts>0?(pos>0?entry-slPts:entry+slPts):null);
+      if(stop!==null&&((pos>0&&b.l<=stop)||(pos<0&&b.h>=stop))){
+        exit=stop; reason=trailPts>0?"Trailing SL":"SL";
+      } else if(tgPts>0&&((pos>0&&b.h>=entry+tgPts)||(pos<0&&b.l<=entry-tgPts))){
+        exit=pos>0?entry+tgPts:entry-tgPts; reason="Target";
+      }
+      if(exit!==null){ closeTrade(exit,b.t,reason); blocked=combined[i]; return; }
+      extreme=pos>0?Math.max(extreme,b.h):Math.min(extreme,b.l);
+      if(combined[i]!==pos){
+        const dir=pos; closeTrade(b.c,b.t,"Signal badla");
+        if(combined[i]===-dir){ pos=combined[i]; entry=b.c; entryT=b.t; extreme=b.c; }
+        return;
+      }
+    } else {
+      if(blocked!==0&&combined[i]!==blocked) blocked=0;
+      if(combined[i]!==0&&blocked===0){
+        pos=combined[i]; entry=b.c; entryT=b.t; extreme=b.c;
+      }
+    }
+  });
+  return trades;
+}
+window.btKeepCompare = () => {
+  const trades=btFilterPeriod(btLabTrades(),labState.period);
+  labState.compareA={label:btLabLabel()+" · "+labState.tf, stats:btStats(trades)};
+  render();
+};
+window.btClearCompare = () => { labState.compareA=null; render(); };
+function btSavedList(){
+  try{ return JSON.parse(localStorage.getItem("xauusd-bt-saved")||"[]"); }catch(_){ return []; }
+}
+window.btSaveSetting = () => {
+  const name=(labState.saveName||"").trim();
+  if(!name) return;
+  const list=btSavedList().filter(x=>x.name!==name);
+  list.push({name:name, state:JSON.parse(JSON.stringify({
+    tf:labState.tf,period:labState.period,join:labState.join,conds:labState.conds,
+    lot:labState.lot,sl:labState.sl,target:labState.target,
+    trailOn:labState.trailOn,trailPts:labState.trailPts}))});
+  try{ localStorage.setItem("xauusd-bt-saved",JSON.stringify(list)); }catch(_){}
+  labState.saveName=""; render();
+};
+window.btLoadSetting = name => {
+  const found=btSavedList().find(x=>x.name===name);
+  if(found){ Object.assign(labState,JSON.parse(JSON.stringify(found.state))); labState.mode="lab"; }
+  render();
+};
+window.btDeleteSetting = name => {
+  try{ localStorage.setItem("xauusd-bt-saved",
+    JSON.stringify(btSavedList().filter(x=>x.name!==name))); }catch(_){}
+  render();
+};
+function btFilterPeriod(trades,period){
+  if(period==="all") return trades;
+  const cutoff=Date.now()/1000-Number(period)*86400;
+  return trades.filter(t=>t.exit_epoch>=cutoff);
 }
 
 try{ const c=localStorage.getItem("xauusd-news-cache"); if(c) NEWS=JSON.parse(c); }catch(_){}
